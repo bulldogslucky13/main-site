@@ -131,7 +131,6 @@ export function ShareCard() {
 					cast: params.cast,
 				});
 			} catch (error) {
-				// eslint-disable-next-line no-console
 				console.error('Share card scene failed', error);
 				setFailed(true);
 			}
