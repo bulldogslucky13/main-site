@@ -1,7 +1,8 @@
 import { CanvasTexture, ClampToEdgeWrapping, LinearFilter, RepeatWrapping, SRGBColorSpace, Texture } from 'three';
+import { DISPLAY_FONT_FAMILY } from '~/client/domains/advent/fonts';
 import type { DoorStyle } from '~/client/domains/advent/three/scene/layout';
 
-export const DISPLAY_FONT = '"Fraunces", "Iowan Old Style", Georgia, "Times New Roman", serif';
+export const DISPLAY_FONT = DISPLAY_FONT_FAMILY;
 
 function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
 	const canvas = document.createElement('canvas');

@@ -39,6 +39,8 @@ export interface DogManager {
 	group: Group;
 	/** Doors that are open. Dogs are created lazily (one per frame) for them, newest first. */
 	setOpened(days: ReadonlySet<number>): void;
+	/** Hold off restoring queued pups (their gift placeholders show meanwhile), e.g. until the first frame is up. */
+	setRestorePaused(paused: boolean): void;
 	/** Make sure a dog is in this cubby, popping it up and celebrating. */
 	celebrate(day: number, motion: boolean): void;
 	update(elapsed: number, delta: number, focusedDay: number | null, motion: boolean): void;
@@ -72,6 +74,7 @@ export function createDogManager(getCostume: (day: number) => DachshundCostume):
 	const slots = new Map<number, DogSlot>();
 	let opened: number[] = [];
 	let queue: number[] = [];
+	let restorePaused = false;
 	let clock = 0;
 	const animated: DogSlot[] = [];
 	const failed = new Set<number>();
@@ -260,6 +263,9 @@ export function createDogManager(getCostume: (day: number) => DachshundCostume):
 			});
 			refreshGifts();
 		},
+		setRestorePaused(paused) {
+			restorePaused = paused;
+		},
 		celebrate(day, motion) {
 			const isNew = !slots.has(day);
 			const slot = create(day, motion);
@@ -283,7 +289,7 @@ export function createDogManager(getCostume: (day: number) => DachshundCostume):
 		update(elapsed, delta, focusedDay, motion) {
 			clock = elapsed;
 			// Stage creation of dogs for previously opened doors so first load never hitches.
-			const next = queue.shift();
+			const next = restorePaused ? undefined : queue.shift();
 			if (next !== undefined) {
 				create(next, false);
 				refreshGifts();

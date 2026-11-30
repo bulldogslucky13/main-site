@@ -1,7 +1,14 @@
 import { forwardRef, type JSX } from 'react';
 import type { SeasonState } from '~/client/domains/advent/lib/unlock';
 import { StarGlyph } from '~/client/domains/advent/ui/ornaments';
-import { SOUND_TOGGLE_SLOT_CLASS } from '~/client/domains/advent/ui/sound-toggle';
+import {
+	ALL_DAYS_BUTTON_CLASS,
+	AllDaysLabel,
+	CalendarTitle,
+	HEADER_LAYOUT_CLASS,
+	HEADER_PADDING_TOP,
+	SOUND_TOGGLE_SLOT_CLASS,
+} from '~/client/domains/advent/ui/calendar-title';
 
 interface HeaderProps {
 	hidden: boolean;
@@ -18,21 +25,14 @@ export const CalendarHeader = forwardRef<HTMLElement, HeaderProps>(function Cale
 	return (
 		<header
 			ref={ref}
-			className={`pointer-events-none fixed inset-x-0 top-0 z-20 flex items-start justify-between gap-3 px-4 transition-opacity duration-300 sm:px-6 ${
+			className={`pointer-events-none fixed inset-x-0 top-0 z-20 ${HEADER_LAYOUT_CLASS} transition-opacity duration-300 ${
 				hidden ? 'opacity-0' : 'opacity-100'
 			}`}
-			style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 14px)' }}
+			style={{ paddingTop: HEADER_PADDING_TOP }}
 			aria-hidden={hidden}
 		>
 			<div className="min-w-0 drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]">
-				<p className="text-[11px] font-semibold uppercase tracking-[0.3em] text-[#f3d68a]">An Advent Calendar</p>
-				<h1 className="advent-display text-[27px] font-semibold leading-[1.05] text-[#fff6e3] sm:text-[32px]">
-					Old Time Christmas
-					<span className="sr-only"> — An Advent Calendar</span>
-				</h1>
-				<p className="mt-0.5 text-[13px] italic text-[#c9d3f5] advent-reading sm:text-[14px]">
-					Old Testament promises kept
-				</p>
+				<CalendarTitle />
 				{previewLabel ? (
 					<p className="mt-1.5 inline-block rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#f3d68a] ring-1 ring-[#f3d68a]/40">
 						{previewLabel}
@@ -44,12 +44,9 @@ export const CalendarHeader = forwardRef<HTMLElement, HeaderProps>(function Cale
 					type="button"
 					onClick={onShowList}
 					tabIndex={hidden ? -1 : 0}
-					className="pointer-events-auto flex min-h-[44px] shrink-0 items-center gap-2 rounded-full bg-[#0b1638]/70 px-4 text-[14px] font-semibold text-[#fff6e3] ring-1 ring-[#f3d68a]/50 backdrop-blur transition hover:bg-[#13214d]/80 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#f3d68a]"
+					className={`pointer-events-auto ${ALL_DAYS_BUTTON_CLASS} transition hover:bg-[#13214d]/80 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#f3d68a]`}
 				>
-					<svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
-						<path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-					</svg>
-					All days
+					<AllDaysLabel />
 				</button>
 				{soundSlot ? <span className={SOUND_TOGGLE_SLOT_CLASS} aria-hidden="true" /> : null}
 			</div>

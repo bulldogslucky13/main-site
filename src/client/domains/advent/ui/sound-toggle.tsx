@@ -50,9 +50,6 @@ export function SoundToggle({ sound, reducedMotion }: { sound: SoundControl; red
 	);
 }
 
-/** Size of the gap the calendar header leaves for the toggle in the top-right corner. */
-export const SOUND_TOGGLE_SLOT_CLASS = 'h-11 w-11 shrink-0';
-
 /**
  * The sound toggle, pinned to the top-right corner (lined up with the header's padding) at all times. While the
  * reader sheet is open it is rendered inside the sheet's dialog so it stays clickable and keyboard-reachable; on wide

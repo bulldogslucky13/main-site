@@ -1,4 +1,3 @@
-import Head from 'next/head';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ADVENT_DAYS } from '~/client/domains/advent/content/days';
 import {
@@ -9,6 +8,7 @@ import {
 	saveOpenedDays,
 	savePupHintSeen,
 } from '~/client/domains/advent/lib/opened-storage';
+import type { SceneStage } from '~/client/domains/advent/lib/load-progress';
 import { computeSheetLayout, BOTTOM_SHEET_FRACTION, sideSheetWidth } from '~/client/domains/advent/lib/sheet-layout';
 import {
 	ADVENT_DOOR_COUNT,
@@ -41,8 +41,6 @@ type GraphicsState = 'ready' | 'failed' | 'lost';
 const CANVAS_LABEL =
 	'An animated wooden advent house in the snow with 25 numbered doors. Use the All days button to open a door with a keyboard or screen reader.';
 
-const FONT_HREF =
-	'https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;0,700;1,400&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&display=swap';
 
 /** Spoken after a tap on the pup so screen-reader users hear what happened. */
 const TRICK_ANNOUNCEMENTS: Record<DachshundTrick, string> = {
@@ -99,7 +97,14 @@ function previewLabelFor(overrides: UnlockOverrides): string | null {
 	return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-export function AdventCalendar() {
+export interface AdventCalendarProps {
+	/** A step of building the 3D scene finished (drives the loading progress bar). */
+	onStage?(stage: SceneStage): void;
+	/** The first frame is on screen, or the calendar fell back to the day list. */
+	onReady?(): void;
+}
+
+export function AdventCalendar({ onStage, onReady }: AdventCalendarProps) {
 	const overrides = useMemo(() => parseOverrides(window.location.search), []);
 	const [now, setNow] = useState(() => overrides.date ?? new Date());
 	const season = useMemo(() => getSeasonState(now, overrides), [now, overrides]);
@@ -129,9 +134,11 @@ export function AdventCalendar() {
 	const toastTimerRef = useRef<number>(0);
 	const firstSyncRef = useRef(true);
 	// Latest state for scene callbacks, which are created once.
-	const latest = useRef({ season, opened, sheetOpen });
+	const latest = useRef({ season, opened, sheetOpen, reducedMotion });
+	const loadRef = useRef({ onStage, onReady });
 	useLayoutEffect(() => {
-		latest.current = { season, opened, sheetOpen };
+		latest.current = { season, opened, sheetOpen, reducedMotion };
+		loadRef.current = { onStage, onReady };
 	});
 
 	// Re-evaluate the unlock state at local midnight (not when a date is being simulated).
@@ -261,11 +268,13 @@ export function AdventCalendar() {
 		canvas.setAttribute('role', 'img');
 		canvas.setAttribute('aria-label', CANVAS_LABEL);
 		stage.appendChild(canvas);
-		let scene: AdventScene;
-		try {
-			scene = createAdventScene({
+		const controller = new AbortController();
+		let built: AdventScene | null = null;
+		let finished = false;
+		createAdventScene(
+			{
 				canvas,
-				reducedMotion,
+				reducedMotion: latest.current.reducedMotion,
 				getViewRect,
 				getCostume: costumeForDay,
 				onDoorTap: (day) => tapRef.current(day),
@@ -273,21 +282,48 @@ export function AdventCalendar() {
 				onSfx: (sfx, day) => sfxRef.current(sfx, day),
 				onContextLost: () => setGraphics('lost'),
 				onContextRestored: () => setGraphics('ready'),
-			});
-		} catch (error) {
-			console.error('Advent calendar: WebGL is unavailable, showing the list instead.', error);
-			// WebGL support is only known once the scene is built here; fall back to the list.
-			// eslint-disable-next-line react-hooks/set-state-in-effect
-			setGraphics('failed');
-			canvas.remove();
-			return undefined;
-		}
-		sceneRef.current = scene;
-		firstSyncRef.current = true;
+			},
+			{
+				signal: controller.signal,
+				onStage: (sceneStage) => loadRef.current.onStage?.(sceneStage),
+				onBuilt: (scene) => {
+					built = scene;
+					sceneRef.current = scene;
+					// Doors (and gifts for restored pups) are in place before the first frame is drawn.
+					const { season: current, opened: currentOpened, reducedMotion: reduced } = latest.current;
+					scene.setReducedMotion(reduced);
+					scene.syncDoors(
+						buildDoorStates(current.unlockedThrough, currentOpened),
+						current.featuredDay,
+						true,
+					);
+					firstSyncRef.current = false;
+				},
+			},
+		).then(
+			() => {
+				finished = true;
+				loadRef.current.onReady?.();
+			},
+			(error: unknown) => {
+				if (controller.signal.aborted) {
+					return;
+				}
+				console.error('Advent calendar: WebGL is unavailable, showing the list instead.', error);
+				sceneRef.current = null;
+				setGraphics('failed');
+				canvas.remove();
+				loadRef.current.onReady?.();
+			},
+		);
 		return () => {
 			window.clearTimeout(sheetTimerRef.current);
 			sceneRef.current = null;
-			scene.dispose();
+			controller.abort();
+			// A build still in progress releases what it made when it sees the abort.
+			if (finished) {
+				built?.dispose();
+			}
 			canvas.remove();
 		};
 		// The scene is built once; later changes flow through the effects below.
@@ -364,12 +400,6 @@ export function AdventCalendar() {
 
 	return (
 		<div className="fixed inset-0 overflow-hidden bg-[#071030] text-white">
-			<Head>
-				<link rel="preconnect" href="https://fonts.googleapis.com" />
-				<link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-				<link rel="stylesheet" href={FONT_HREF} />
-			</Head>
-
 			<div ref={stageRef} className={`absolute inset-0 ${graphics === 'failed' ? 'hidden' : ''}`} />
 
 			<CalendarHeader
@@ -455,85 +485,6 @@ export function AdventCalendar() {
 				}}
 			/>
 
-			<style jsx global>{`
-				.advent-display {
-					font-family: 'Fraunces', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
-					font-optical-sizing: auto;
-				}
-				.advent-reading {
-					font-family: 'Source Serif 4', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
-				}
-				@keyframes advent-fade-in {
-					from {
-						opacity: 0;
-					}
-					to {
-						opacity: 1;
-					}
-				}
-				@keyframes advent-slide-in {
-					from {
-						transform: translateX(100%);
-					}
-					to {
-						transform: translateX(0);
-					}
-				}
-				@keyframes advent-bob {
-					0%,
-					100% {
-						transform: translateY(0);
-					}
-					50% {
-						transform: translateY(-5px);
-					}
-				}
-				@keyframes advent-twinkle {
-					0%,
-					100% {
-						transform: scale(1) rotate(0deg);
-						opacity: 1;
-					}
-					50% {
-						transform: scale(1.25) rotate(20deg);
-						opacity: 0.75;
-					}
-				}
-				@keyframes advent-toast {
-					from {
-						opacity: 0;
-						transform: translateY(10px) scale(0.96);
-					}
-					to {
-						opacity: 1;
-						transform: translateY(0) scale(1);
-					}
-				}
-				.advent-fade-in {
-					animation: advent-fade-in 0.25s ease-out;
-				}
-				.advent-slide-in {
-					animation: advent-slide-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
-				}
-				.advent-hint {
-					animation: advent-bob 2.4s ease-in-out infinite;
-				}
-				.advent-twinkle {
-					animation: advent-twinkle 1.6s ease-in-out infinite;
-				}
-				.advent-toast {
-					animation: advent-toast 0.22s ease-out;
-				}
-				@media (prefers-reduced-motion: reduce) {
-					.advent-fade-in,
-					.advent-slide-in,
-					.advent-hint,
-					.advent-twinkle,
-					.advent-toast {
-						animation: none;
-					}
-				}
-			`}</style>
 		</div>
 	);
 }
