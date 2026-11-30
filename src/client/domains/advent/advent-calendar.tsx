@@ -1,0 +1,426 @@
+import Head from 'next/head';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ADVENT_DAYS } from '~/client/domains/advent/content/days';
+import { loadHintDismissed, loadOpenedDays, saveHintDismissed, saveOpenedDays } from '~/client/domains/advent/lib/opened-storage';
+import { computeSheetLayout, BOTTOM_SHEET_FRACTION, sideSheetWidth } from '~/client/domains/advent/lib/sheet-layout';
+import {
+	ADVENT_DOOR_COUNT,
+	formatDecemberDay,
+	getSeasonState,
+	isDayUnlocked,
+	msUntilNextMidnight,
+	neighborDays,
+	parseOverrides,
+	UnlockOverrides,
+} from '~/client/domains/advent/lib/unlock';
+import { usePrefersReducedMotion } from '~/client/domains/advent/lib/use-reduced-motion';
+import {
+	AdventScene,
+	createAdventScene,
+	DoorVisualState,
+	ViewMode,
+	ViewRect,
+} from '~/client/domains/advent/three/scene/advent-scene';
+import { DACHSHUND_COSTUMES } from '~/client/domains/advent/types';
+import type { DachshundCostume } from '~/client/domains/advent/types';
+import { DayList, DayListDialog } from '~/client/domains/advent/ui/day-list';
+import { CalendarFooter, CalendarHeader, Toast } from '~/client/domains/advent/ui/overlays';
+import { ReaderSheet } from '~/client/domains/advent/ui/reader-sheet';
+
+type GraphicsState = 'ready' | 'failed' | 'lost';
+
+const CANVAS_LABEL =
+	'An animated wooden advent house in the snow with 25 numbered doors. Use the All days button to open a door with a keyboard or screen reader.';
+
+const FONT_HREF =
+	'https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;0,700;1,400&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&display=swap';
+
+function costumeForDay(day: number): DachshundCostume {
+	return ADVENT_DAYS[day - 1]?.costume ?? DACHSHUND_COSTUMES[day - 1] ?? DACHSHUND_COSTUMES[0];
+}
+
+function buildDoorStates(unlockedThrough: number, opened: ReadonlySet<number>): DoorVisualState[] {
+	const states: DoorVisualState[] = [];
+	for (let day = 1; day <= ADVENT_DOOR_COUNT; day += 1) {
+		states.push({ unlocked: day <= unlockedThrough, opened: opened.has(day) });
+	}
+	return states;
+}
+
+function useViewportSize() {
+	const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
+	useEffect(() => {
+		const onResize = () => setSize({ width: window.innerWidth, height: window.innerHeight });
+		window.addEventListener('resize', onResize);
+		window.addEventListener('orientationchange', onResize);
+		return () => {
+			window.removeEventListener('resize', onResize);
+			window.removeEventListener('orientationchange', onResize);
+		};
+	}, []);
+	return size;
+}
+
+function previewLabelFor(overrides: UnlockOverrides): string | null {
+	const parts: string[] = [];
+	if (overrides.date) {
+		parts.push(
+			`Previewing ${overrides.date.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}`,
+		);
+	}
+	if (overrides.unlockAll) {
+		parts.push('all doors unlocked');
+	}
+	if (parts.length === 0) {
+		return null;
+	}
+	const text = parts.join(', ');
+	return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function AdventCalendar() {
+	const overrides = useMemo(() => parseOverrides(window.location.search), []);
+	const [now, setNow] = useState(() => overrides.date ?? new Date());
+	const season = useMemo(() => getSeasonState(now, overrides), [now, overrides]);
+	const [opened, setOpened] = useState<Set<number>>(() => loadOpenedDays(season.seasonYear));
+	const [activeDay, setActiveDay] = useState<number | null>(null);
+	const [sheetOpen, setSheetOpen] = useState(false);
+	/** Camera is zoomed in on a cubby (starts before the sheet slides up). */
+	const [focused, setFocused] = useState(false);
+	const [listOpen, setListOpen] = useState(false);
+	const [graphics, setGraphics] = useState<GraphicsState>('ready');
+	const [hintDismissed, setHintDismissed] = useState(() => loadHintDismissed());
+	const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
+	const reducedMotion = usePrefersReducedMotion();
+	const viewport = useViewportSize();
+	const layout = computeSheetLayout(viewport.width, viewport.height);
+	const sideWidth = sideSheetWidth(viewport.width);
+
+	const stageRef = useRef<HTMLDivElement>(null);
+	const headerRef = useRef<HTMLElement>(null);
+	const footerRef = useRef<HTMLDivElement>(null);
+	const sceneRef = useRef<AdventScene | null>(null);
+	const sheetTimerRef = useRef<number>(0);
+	const toastTimerRef = useRef<number>(0);
+	const firstSyncRef = useRef(true);
+	// Latest state for scene callbacks, which are created once.
+	const latest = useRef({ season, opened, sheetOpen });
+	latest.current = { season, opened, sheetOpen };
+
+	// Re-evaluate the unlock state at local midnight (not when a date is being simulated).
+	useEffect(() => {
+		if (overrides.date) {
+			return undefined;
+		}
+		const timer = window.setTimeout(() => setNow(new Date()), msUntilNextMidnight(now));
+		return () => window.clearTimeout(timer);
+	}, [now, overrides.date]);
+
+	useEffect(() => {
+		setOpened(loadOpenedDays(season.seasonYear));
+	}, [season.seasonYear]);
+
+	const showToast = useCallback((message: string) => {
+		window.clearTimeout(toastTimerRef.current);
+		setToast((previous) => ({ id: (previous?.id ?? 0) + 1, message }));
+		toastTimerRef.current = window.setTimeout(() => setToast(null), 2400);
+	}, []);
+
+	const openDay = useCallback(
+		(day: number, options: { fromReader?: boolean } = {}) => {
+			const { season: currentSeason, opened: currentOpened, sheetOpen: isSheetOpen } = latest.current;
+			if (!isDayUnlocked(currentSeason, day)) {
+				return;
+			}
+			const scene = sceneRef.current;
+			const wasOpened = currentOpened.has(day);
+			const nextOpened = new Set(currentOpened);
+			nextOpened.add(day);
+			if (!wasOpened) {
+				setOpened(nextOpened);
+				saveOpenedDays(currentSeason.seasonYear, nextOpened);
+				latest.current = { ...latest.current, opened: nextOpened };
+				scene?.syncDoors(buildDoorStates(currentSeason.unlockedThrough, nextOpened), currentSeason.featuredDay);
+			}
+			setActiveDay(day);
+			setHintDismissed(true);
+			saveHintDismissed();
+			window.clearTimeout(sheetTimerRef.current);
+			if (!scene) {
+				setSheetOpen(true);
+				return;
+			}
+			scene.focus(day);
+			scene.celebrate(day);
+			setFocused(true);
+			if (options.fromReader || isSheetOpen) {
+				setSheetOpen(true);
+				return;
+			}
+			const delay = reducedMotion ? 150 : wasOpened ? 650 : 1250;
+			sheetTimerRef.current = window.setTimeout(() => setSheetOpen(true), delay);
+		},
+		[reducedMotion],
+	);
+
+	const handleDoorTap = useCallback(
+		(day: number) => {
+			if (!isDayUnlocked(latest.current.season, day)) {
+				sceneRef.current?.rattle(day);
+				showToast(`Opens ${formatDecemberDay(day)}`);
+				return;
+			}
+			openDay(day);
+		},
+		[openDay, showToast],
+	);
+	const tapRef = useRef(handleDoorTap);
+	tapRef.current = handleDoorTap;
+
+	const getViewRect = useCallback((mode: ViewMode, width: number, height: number): ViewRect => {
+		const sheetLayout = computeSheetLayout(width, height);
+		if (mode === 'focus') {
+			if (sheetLayout === 'side') {
+				return { x: 0, y: 0, width: width - sideSheetWidth(width), height };
+			}
+			const top = 8;
+			return { x: 0, y: top, width, height: Math.max(120, height * (1 - BOTTOM_SHEET_FRACTION) - top) };
+		}
+		const headerBottom = headerRef.current?.getBoundingClientRect().bottom ?? 96;
+		const footerTop = footerRef.current?.firstElementChild
+			? footerRef.current.getBoundingClientRect().top + 8
+			: height - 20;
+		// On wide, short screens the header sits beside the centered house rather than above it.
+		const headerBeside = width > height * 1.6;
+		const top = headerBeside ? 10 : Math.min(headerBottom + 4, height * 0.3);
+		const bottom = Math.max(footerTop, height * 0.75);
+		return { x: 0, y: top, width, height: bottom - top };
+	}, []);
+
+	// Create the 3D scene once.
+	useEffect(() => {
+		const stage = stageRef.current;
+		if (!stage) {
+			return undefined;
+		}
+		// A fresh canvas per mount: dispose() force-loses the old context, which must never be reused.
+		const canvas = document.createElement('canvas');
+		canvas.className = 'absolute inset-0 block h-full w-full touch-none select-none';
+		canvas.setAttribute('role', 'img');
+		canvas.setAttribute('aria-label', CANVAS_LABEL);
+		stage.appendChild(canvas);
+		let scene: AdventScene;
+		try {
+			scene = createAdventScene({
+				canvas,
+				reducedMotion,
+				getViewRect,
+				getCostume: costumeForDay,
+				onDoorTap: (day) => tapRef.current(day),
+				onContextLost: () => setGraphics('lost'),
+				onContextRestored: () => setGraphics('ready'),
+			});
+		} catch (error) {
+			// eslint-disable-next-line no-console
+			console.error('Advent calendar: WebGL is unavailable, showing the list instead.', error);
+			setGraphics('failed');
+			canvas.remove();
+			return undefined;
+		}
+		sceneRef.current = scene;
+		firstSyncRef.current = true;
+		return () => {
+			window.clearTimeout(sheetTimerRef.current);
+			sceneRef.current = null;
+			scene.dispose();
+			canvas.remove();
+		};
+		// The scene is built once; later changes flow through the effects below.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
+
+	useEffect(() => {
+		sceneRef.current?.setReducedMotion(reducedMotion);
+	}, [reducedMotion]);
+
+	useEffect(() => {
+		const scene = sceneRef.current;
+		if (!scene) {
+			return;
+		}
+		scene.syncDoors(buildDoorStates(season.unlockedThrough, opened), season.featuredDay, firstSyncRef.current);
+		firstSyncRef.current = false;
+	}, [season.unlockedThrough, season.featuredDay, opened, graphics]);
+
+	// Re-frame when overlays or the viewport change size.
+	useEffect(() => {
+		sceneRef.current?.refreshLayout();
+	}, [viewport.width, viewport.height, layout, hintDismissed, season.phase]);
+
+	useEffect(() => () => window.clearTimeout(toastTimerRef.current), []);
+
+	const closeSheet = useCallback(() => {
+		window.clearTimeout(sheetTimerRef.current);
+		setSheetOpen(false);
+		setFocused(false);
+		sceneRef.current?.focus(null);
+	}, []);
+
+	const activeEntry = activeDay === null ? null : ADVENT_DAYS[activeDay - 1] ?? null;
+	const neighbors = activeDay === null ? { prev: null, next: null } : neighborDays(season, activeDay);
+	const previewLabel = previewLabelFor(overrides);
+	const showHint = !hintDismissed && graphics === 'ready';
+	const focusMode = sheetOpen || focused;
+
+	return (
+		<div className="fixed inset-0 overflow-hidden bg-[#071030] text-white">
+			<Head>
+				<link rel="preconnect" href="https://fonts.googleapis.com" />
+				<link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+				<link rel="stylesheet" href={FONT_HREF} />
+			</Head>
+
+			<div ref={stageRef} className={`absolute inset-0 ${graphics === 'failed' ? 'hidden' : ''}`} />
+
+			<CalendarHeader
+				ref={headerRef}
+				hidden={focusMode}
+				previewLabel={previewLabel}
+				onShowList={() => setListOpen(true)}
+			/>
+
+			{graphics === 'failed' ? (
+				<main
+					className="absolute inset-x-0 bottom-0 overflow-y-auto px-4 pb-10"
+					style={{ top: 'calc(env(safe-area-inset-top, 0px) + 120px)' }}
+				>
+					<p className="mb-4 text-[15px] text-[#c9d3f5]">
+						Your browser couldn’t draw the 3D calendar, so here are the days as a list.
+					</p>
+					<DayList days={ADVENT_DAYS} season={season} opened={opened} onSelect={(day) => openDay(day)} tone="dark" />
+				</main>
+			) : (
+				<CalendarFooter ref={footerRef} season={season} showHint={showHint} hidden={focusMode} />
+			)}
+
+			{graphics === 'lost' ? (
+				<div className="fixed inset-x-4 top-1/3 z-30 mx-auto max-w-sm rounded-2xl bg-[#0b1638]/90 p-5 text-center ring-1 ring-[#f3d68a]/40">
+					<p className="text-[15px] text-[#fff6e3]">The calendar paused to save your device’s graphics memory.</p>
+					<button
+						type="button"
+						onClick={() => window.location.reload()}
+						className="mt-3 min-h-[44px] rounded-full bg-[#a3212a] px-5 font-semibold text-[#fff6e3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f3d68a]"
+					>
+						Reload the calendar
+					</button>
+				</div>
+			) : null}
+
+			<Toast message={toast?.message ?? null} id={toast?.id ?? 0} />
+
+			<ReaderSheet
+				day={activeEntry}
+				open={sheetOpen}
+				layout={layout}
+				sideWidth={sideWidth}
+				prevDay={neighbors.prev}
+				nextDay={neighbors.next}
+				reducedMotion={reducedMotion}
+				onNavigate={(day) => openDay(day, { fromReader: true })}
+				onClose={closeSheet}
+			/>
+
+			<DayListDialog
+				open={listOpen}
+				onOpenChange={setListOpen}
+				days={ADVENT_DAYS}
+				season={season}
+				opened={opened}
+				onSelect={(day) => {
+					setListOpen(false);
+					openDay(day);
+				}}
+			/>
+
+			<style jsx global>{`
+				.advent-display {
+					font-family: 'Fraunces', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+					font-optical-sizing: auto;
+				}
+				.advent-reading {
+					font-family: 'Source Serif 4', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+				}
+				@keyframes advent-fade-in {
+					from {
+						opacity: 0;
+					}
+					to {
+						opacity: 1;
+					}
+				}
+				@keyframes advent-slide-in {
+					from {
+						transform: translateX(100%);
+					}
+					to {
+						transform: translateX(0);
+					}
+				}
+				@keyframes advent-bob {
+					0%,
+					100% {
+						transform: translateY(0);
+					}
+					50% {
+						transform: translateY(-5px);
+					}
+				}
+				@keyframes advent-twinkle {
+					0%,
+					100% {
+						transform: scale(1) rotate(0deg);
+						opacity: 1;
+					}
+					50% {
+						transform: scale(1.25) rotate(20deg);
+						opacity: 0.75;
+					}
+				}
+				@keyframes advent-toast {
+					from {
+						opacity: 0;
+						transform: translateY(10px) scale(0.96);
+					}
+					to {
+						opacity: 1;
+						transform: translateY(0) scale(1);
+					}
+				}
+				.advent-fade-in {
+					animation: advent-fade-in 0.25s ease-out;
+				}
+				.advent-slide-in {
+					animation: advent-slide-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+				}
+				.advent-hint {
+					animation: advent-bob 2.4s ease-in-out infinite;
+				}
+				.advent-twinkle {
+					animation: advent-twinkle 1.6s ease-in-out infinite;
+				}
+				.advent-toast {
+					animation: advent-toast 0.22s ease-out;
+				}
+				@media (prefers-reduced-motion: reduce) {
+					.advent-fade-in,
+					.advent-slide-in,
+					.advent-hint,
+					.advent-twinkle,
+					.advent-toast {
+						animation: none;
+					}
+				}
+			`}</style>
+		</div>
+	);
+}
