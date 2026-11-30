@@ -1,7 +1,7 @@
 export type SheetLayout = 'bottom' | 'side';
 
-/** Bottom sheet height as a fraction of the viewport on phones. */
-export const BOTTOM_SHEET_FRACTION = 0.66;
+/** Bottom sheet height as a fraction of the viewport on phones (leaves room above it to play with the pup). */
+export const BOTTOM_SHEET_FRACTION = 0.6;
 export const SIDE_SHEET_WIDTH = 460;
 
 /** Wide, landscape screens get a side panel; phones and portrait tablets get a bottom sheet. */

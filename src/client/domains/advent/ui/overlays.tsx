@@ -1,15 +1,20 @@
 import { forwardRef } from 'react';
 import type { SeasonState } from '~/client/domains/advent/lib/unlock';
 import { StarGlyph } from '~/client/domains/advent/ui/ornaments';
+import { SoundControl, SoundNudge, SoundToggle } from '~/client/domains/advent/ui/sound-toggle';
 
 interface HeaderProps {
 	hidden: boolean;
 	previewLabel: string | null;
 	onShowList(): void;
+	/** Null when audio is unavailable (the toggle is hidden). */
+	sound: SoundControl | null;
+	showSoundNudge: boolean;
+	onDismissSoundNudge(): void;
 }
 
 export const CalendarHeader = forwardRef<HTMLElement, HeaderProps>(function CalendarHeader(
-	{ hidden, previewLabel, onShowList },
+	{ hidden, previewLabel, onShowList, sound, showSoundNudge, onDismissSoundNudge },
 	ref,
 ) {
 	return (
@@ -36,17 +41,25 @@ export const CalendarHeader = forwardRef<HTMLElement, HeaderProps>(function Cale
 					</p>
 				) : null}
 			</div>
-			<button
-				type="button"
-				onClick={onShowList}
-				tabIndex={hidden ? -1 : 0}
-				className="pointer-events-auto flex min-h-[44px] shrink-0 items-center gap-2 rounded-full bg-[#0b1638]/70 px-4 text-[14px] font-semibold text-[#fff6e3] ring-1 ring-[#f3d68a]/50 backdrop-blur transition hover:bg-[#13214d]/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f3d68a]"
-			>
-				<svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
-					<path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-				</svg>
-				All days
-			</button>
+			<div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row-reverse sm:items-center">
+				<button
+					type="button"
+					onClick={onShowList}
+					tabIndex={hidden ? -1 : 0}
+					className="pointer-events-auto flex min-h-[44px] shrink-0 items-center gap-2 rounded-full bg-[#0b1638]/70 px-4 text-[14px] font-semibold text-[#fff6e3] ring-1 ring-[#f3d68a]/50 backdrop-blur transition hover:bg-[#13214d]/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f3d68a]"
+				>
+					<svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
+						<path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+					</svg>
+					All days
+				</button>
+				{sound ? (
+					<div className="relative">
+						<SoundToggle sound={sound} tabIndex={hidden ? -1 : 0} />
+						{showSoundNudge && !hidden ? <SoundNudge onDismiss={onDismissSoundNudge} /> : null}
+					</div>
+				) : null}
+			</div>
 		</header>
 	);
 });
@@ -134,5 +147,37 @@ export function Toast({ message, id }: { message: string | null; id: number }) {
 				</p>
 			) : null}
 		</div>
+	);
+}
+
+/** One-time hint above the focused pup, inside the part of the screen the reader sheet leaves uncovered. */
+export function PupHint({ visible, area }: { visible: boolean; area: { left: number; width: number } }) {
+	if (!visible) {
+		return null;
+	}
+	return (
+		<div
+			className="pointer-events-none fixed z-30 flex justify-center px-4"
+			style={{ top: 'calc(env(safe-area-inset-top, 0px) + 12px)', left: area.left, width: area.width }}
+			aria-hidden="true"
+		>
+			<p className="advent-fade-in advent-hint flex items-center gap-2 rounded-full bg-[#0b1638]/80 px-4 py-2 text-[14px] font-semibold text-[#fff6e3] ring-1 ring-[#f3d68a]/50 backdrop-blur">
+				<PawGlyph className="h-4 w-4 text-[#f3d68a]" />
+				Tap the pup!
+				<span className="font-normal text-[#c9d3f5]">Drag to turn</span>
+			</p>
+		</div>
+	);
+}
+
+export function PawGlyph({ className }: { className?: string }) {
+	return (
+		<svg viewBox="0 0 24 24" className={className} aria-hidden="true" focusable="false">
+			<ellipse cx="12" cy="15.5" rx="5" ry="4.3" fill="currentColor" />
+			<ellipse cx="5.2" cy="10" rx="2" ry="2.7" transform="rotate(-20 5.2 10)" fill="currentColor" />
+			<ellipse cx="9.4" cy="6.2" rx="2" ry="2.7" transform="rotate(-6 9.4 6.2)" fill="currentColor" />
+			<ellipse cx="14.6" cy="6.2" rx="2" ry="2.7" transform="rotate(6 14.6 6.2)" fill="currentColor" />
+			<ellipse cx="18.8" cy="10" rx="2" ry="2.7" transform="rotate(20 18.8 10)" fill="currentColor" />
+		</svg>
 	);
 }

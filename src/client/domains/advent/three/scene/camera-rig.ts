@@ -57,12 +57,14 @@ export function createCameraRig(): CameraRig {
 			goalPosition.set(0, centerY + distance * 0.09, distance);
 		} else {
 			const cell = getCell(focusDay);
-			const viewW = cell.holeW * 2.1;
-			const viewH = cell.holeH * 1.75;
+			// Frame the cubby snugly (a peek of the open door on the left) so the pup is big enough to tap and
+			// watch, even in the strip above a phone's reader sheet.
+			const viewW = cell.holeW * 1.75;
+			const viewH = cell.holeH * 1.32;
 			const byHeight = viewH / 2 / (TAN_HALF_FOV * fy);
 			const byWidth = viewW / 2 / (TAN_HALF_FOV * aspect * fx);
-			const distance = Math.max(byHeight, byWidth, 2.4);
-			goalTarget.set(cell.cx, cell.cy - 0.02, -CUBBY_DEPTH * 0.45);
+			const distance = Math.max(byHeight, byWidth, 2.1);
+			goalTarget.set(cell.cx, cell.cy - cell.holeH * 0.06, -CUBBY_DEPTH * 0.45);
 			goalPosition.set(cell.cx + 0.15, cell.cy + distance * 0.12, distance - CUBBY_DEPTH * 0.45);
 		}
 		// Shift the projection so the subject sits in the middle of the visible rect (see setViewOffset).

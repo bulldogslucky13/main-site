@@ -28,6 +28,43 @@ function ReferenceLinks({ passages }: { passages: { reference: string; url: stri
 	);
 }
 
+const VERSE_MARKER = /\[(\d+(?::\d+)?)\]\s*/g;
+
+/** Split a paragraph on "[N] " markers into plain text and verse-number pieces. Text without markers is one piece. */
+function parseVerses(paragraph: string): { verse?: string; text: string }[] {
+	const pieces: { verse?: string; text: string }[] = [];
+	let last = 0;
+	let pendingVerse: string | undefined;
+	for (const match of paragraph.matchAll(VERSE_MARKER)) {
+		const text = paragraph.slice(last, match.index);
+		if (text.trim() || pendingVerse) pieces.push({ verse: pendingVerse, text });
+		pendingVerse = match[1];
+		last = (match.index ?? 0) + match[0].length;
+	}
+	const tail = paragraph.slice(last);
+	if (tail || pendingVerse) pieces.push({ verse: pendingVerse, text: tail });
+	return pieces;
+}
+
+function PassageParagraph({ paragraph }: { paragraph: string }) {
+	return (
+		<>
+			{parseVerses(paragraph).map((piece, index) => (
+				// Pieces are derived from a static string; order is stable.
+				// eslint-disable-next-line react/no-array-index-key
+				<span key={index}>
+					{piece.verse ? (
+						<sup className="mr-[0.3em] select-none align-baseline text-[0.62em] font-semibold tabular-nums text-[#a3212a]/70 [vertical-align:0.55em]">
+							{piece.verse}
+						</sup>
+					) : null}
+					{piece.text}
+				</span>
+			))}
+		</>
+	);
+}
+
 function PassageText({ passage }: { passage: PassageResult }) {
 	if (!passage.paragraphs) {
 		return (

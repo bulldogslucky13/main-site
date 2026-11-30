@@ -139,7 +139,7 @@ export const lilyAndBlue: CostumeSpec = {
 		ctx.animate((s) => {
 			lily.rotation.z = -0.9 + Math.sin(s.time * 1.5) * 0.06 - s.headRoll * 0.5;
 			bloom.rotation.y = Math.sin(s.time * 0.7) * 0.3;
-			bloom.rotation.x = s.excitement * Math.sin(s.time * 12) * 0.15;
+			bloom.rotation.x = s.excitement * Math.sin(s.time * 12) * 0.15 + s.mouthAction * Math.sin(s.time * 20) * 0.25;
 		});
 	},
 };
@@ -353,7 +353,8 @@ export const shepherd: CostumeSpec = {
 			[3, 1],
 		);
 		headcloth(ctx, cloth, kit.color(0x7a3b22, 0.8));
-		const crook = kit.group(rig.dog, { position: [0.17, 0, 0.12], rotation: [0.05, 0, -0.12] });
+		// planted on the floor: follows the dog round but stays down when it hops or rears up
+		const crook = kit.group(rig.ground, { position: [0.17, 0, 0.12], rotation: [0.05, 0, -0.12] });
 		const wood = kit.color(0x9a6a3c, 0.75);
 		const staff = 0.56;
 		kit.cylinder(wood, crook, [0, staff / 2, 0], 0.011, staff, undefined, 8);
@@ -417,7 +418,7 @@ export const wiseMan: CostumeSpec = {
 		kit.ball(plume, turban, [0, 0.075, hr * 0.78], [0.012, 0.05, 0.016], [-0.35, 0, 0]);
 		cape(ctx, kit.doubleSided('magi-robe', { color: PURPLE, roughness: 0.75 }), gold);
 		// gift chest in front of the paws
-		const gift = kit.group(rig.dog, { position: [0, 0, 0.27] });
+		const gift = kit.group(rig.ground, { position: [0, 0, 0.27] });
 		kit.box(gold, gift, [0, 0.04, 0], [0.11, 0.07, 0.08]);
 		kit.mesh(
 			kit.geometry('chest-lid', () => new CylinderGeometry(1, 1, 1, 12, 1, false, 0, Math.PI)),
@@ -483,11 +484,13 @@ export const trumpetHerald: CostumeSpec = {
 		kit.cylinder(brass, horn, [0, 0, 0.005], 0.007, 0.014, [Math.PI / 2, 0, 0], 8);
 		kit.cylinder(brass, horn, [0, 0, 0.1], 0.008, 0.19, [Math.PI / 2, 0, 0], 8);
 		const bellGeo = kit.geometry('trumpet-bell', () => new CylinderGeometry(0.048, 0.008, 0.08, 16, 1, true));
-		kit.mesh(bellGeo, kit.doubleSided('trumpet-brass', { color: 0xe8b93a, metalness: 0.65, roughness: 0.2 }), horn, {
-			position: [0, 0, 0.23],
+		// the bell flares on each toot (its "bark")
+		const flare = kit.group(horn, { position: [0, 0, 0.19] });
+		kit.mesh(bellGeo, kit.doubleSided('trumpet-brass', { color: 0xe8b93a, metalness: 0.65, roughness: 0.2 }), flare, {
+			position: [0, 0, 0.04],
 			rotation: [Math.PI / 2, 0, 0],
 		});
-		kit.mesh(kit.torusGeo(0.048, 0.004, 4, 18), brass, horn, { position: [0, 0, 0.27] });
+		kit.mesh(kit.torusGeo(0.048, 0.004, 4, 18), brass, flare, { position: [0, 0, 0.08] });
 		kit.bead(brass, horn, [0, 0.012, 0.08], [0.008, 0.012, 0.008]);
 		kit.bead(brass, horn, [0, 0.012, 0.1], [0.008, 0.012, 0.008]);
 		// banner hanging from the trumpet
@@ -499,7 +502,9 @@ export const trumpetHerald: CostumeSpec = {
 		ctx.animate((s) => {
 			halo.position.y = hr + 0.06 + Math.sin(s.time * 1.6) * 0.008;
 			haloMat.emissiveIntensity = 0.8 + Math.sin(s.time * 2.2) * 0.15 + s.excitement * 0.7;
-			horn.rotation.x = -0.35 + Math.sin(s.time * 1.3) * 0.04 - s.excitement * 0.15;
+			horn.rotation.x = -0.35 + Math.sin(s.time * 1.3) * 0.04 - s.excitement * 0.15 - s.mouthAction * 0.2;
+			const toot = 1 + s.mouthAction * 0.3;
+			flare.scale.set(toot, toot, 1 + s.mouthAction * 0.12);
 			banner.rotation.x = Math.sin(s.time * 2.4) * 0.12;
 		});
 	},

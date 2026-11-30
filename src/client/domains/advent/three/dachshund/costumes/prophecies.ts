@@ -1,4 +1,5 @@
 import type { Group, Mesh } from 'three';
+import type { Vec3 } from '~/client/domains/advent/three/dachshund/kit';
 import { knitTexture } from '~/client/domains/advent/three/dachshund/textures';
 import {
 	bell,
@@ -40,14 +41,17 @@ export const serpentStomper: CostumeSpec = {
 			paws.push([p[0], p[1], p[2]], [-p[0], p[1], p[2]]);
 		}
 		const legR = rig.variation.legRadius;
-		for (const [x, y, z] of paws) {
-			kit.cylinder(boot, rig.dog, [x, y + 0.02, z], legR * 1.45, 0.05, undefined, 12);
-			kit.ball(boot, rig.dog, [x, y - 0.002, z + 0.02], [legR * 1.45, legR * 0.9, legR * 1.8]);
-			kit.mesh(kit.torusGeo(legR * 1.5, 0.011, 5, 14), cuff, rig.dog, {
-				position: [x, y + 0.048, z],
+		paws.forEach(([x, y, z], i) => {
+			// boots ride on the leg hinges so they stay on the paws when tricks tuck the legs
+			const legs = i < 2 && pose.frontLeg ? rig.frontLegRoot : rig.rearLegRoot;
+			const at = (p: Vec3) => ctx.convert(rig.dog, p, legs);
+			kit.cylinder(boot, legs, at([x, y + 0.02, z]), legR * 1.45, 0.05, undefined, 12);
+			kit.ball(boot, legs, at([x, y - 0.002, z + 0.02]), [legR * 1.45, legR * 0.9, legR * 1.8]);
+			kit.mesh(kit.torusGeo(legR * 1.5, 0.011, 5, 14), cuff, legs, {
+				position: at([x, y + 0.048, z]),
 				rotation: [Math.PI / 2, 0, 0],
 			});
-		}
+		});
 		// squashed plush snake (clearly a toy: felt, button eyes, stitched tongue)
 		const snake = kit.group(rig.props, { position: [0, 0, 0.21] });
 		const body = curveThrough([
@@ -91,6 +95,8 @@ export const lantern: CostumeSpec = {
 	coat: 'chocolateTan',
 	mouthBusy: true,
 	tweaks: { headPitch: 0.05 },
+	// a shallow bow keeps the hanging lantern off the floor
+	tricks: { bowDepth: 0.45 },
 	build(ctx) {
 		const { kit, rig } = ctx;
 		const brass = kit.metal(0xc9962c, 0.3);
@@ -104,7 +110,7 @@ export const lantern: CostumeSpec = {
 		const anchor = kit.upright(rig.head, rig.mouth, rig.dog);
 		const swing = kit.group(anchor, {});
 		kit.mesh(kit.torusGeo(0.028, 0.004, 4, 14, Math.PI), brass, swing, { position: [0, -0.028, 0] });
-		const body = kit.group(swing, { position: [0, -0.1, 0] });
+		const body = kit.group(swing, { position: [0, -0.1, 0] }, 'held-lantern');
 		kit.cylinder(frame, body, [0, -0.045, 0], 0.042, 0.014, undefined, 6);
 		kit.cylinder(glass, body, [0, 0, 0], 0.035, 0.08, undefined, 6);
 		for (let i = 0; i < 6; i += 1) {
@@ -114,10 +120,20 @@ export const lantern: CostumeSpec = {
 		kit.cone(brass, body, [0, 0.062, 0], 0.048, 0.04, undefined, 6);
 		kit.bead(brass, body, [0, 0.088, 0], 0.01);
 		hollySprig(kit, body, [0.02, 0.07, 0.02], [-0.6, 0.4, 0], 0.7);
-		ctx.animate((s) => {
+		// pendulum: hangs plumb against head and body tilts, lags behind with a little spring
+		const lag = { x: 0, vx: 0, z: 0, vz: 0 };
+		ctx.animate((s, delta) => {
 			const t = s.time;
-			swing.rotation.z = Math.sin(t * 2.1) * 0.12 - s.headRoll * 0.8;
-			swing.rotation.x = Math.sin(t * 1.7 + 1) * 0.06 - s.hop * 1.5;
+			const dt = Math.min(delta, 0.05);
+			const outward = Math.min(0.5, Math.abs(s.spinRate) * 0.035);
+			const tx = -s.hop * 1.5 - outward;
+			const tz = Math.max(-0.35, Math.min(0.35, -s.spinRate * 0.03));
+			lag.vx += ((tx - lag.x) * 140 - lag.vx * 9) * dt;
+			lag.x += lag.vx * dt;
+			lag.vz += ((tz - lag.z) * 140 - lag.vz * 9) * dt;
+			lag.z += lag.vz * dt;
+			swing.rotation.z = Math.sin(t * 2.1) * 0.12 - s.headRoll * 0.8 - s.bodyRoll + lag.z;
+			swing.rotation.x = Math.sin(t * 1.7 + 1) * 0.06 - s.bodyPitch - s.headPitch + lag.x;
 			glass.emissiveIntensity =
 				1.25 + Math.sin(t * 11.3) * 0.12 + Math.sin(t * 23.1) * 0.08 + Math.sin(t * 3.7) * 0.1 + s.excitement * 0.6;
 		});
@@ -410,7 +426,9 @@ export const palmBranch: CostumeSpec = {
 			rotation: [Math.PI / 2, 0, 0],
 		});
 		ctx.animate((s) => {
-			const wave = Math.sin(s.time * (2.2 + s.excitement * 6)) * (0.22 + s.excitement * 0.25);
+			const wave =
+				Math.sin(s.time * (2.2 + s.excitement * 6)) * (0.22 + s.excitement * 0.25) +
+				Math.sin(s.time * 16) * s.mouthAction * 0.3;
 			frond.rotation.z = -0.55 + wave - s.headRoll;
 			for (let i = 0; i < leaflets.length; i += 1) {
 				const l = leaflets[i];

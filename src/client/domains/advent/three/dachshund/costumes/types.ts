@@ -5,6 +5,7 @@ import type { DogRig } from '~/client/domains/advent/three/dachshund/body';
 import type { CoatId } from '~/client/domains/advent/three/dachshund/coats';
 import type { Kit, Vec3 } from '~/client/domains/advent/three/dachshund/kit';
 import type { PoseKind, PoseTweaks } from '~/client/domains/advent/three/dachshund/poses';
+import type { TrickStyle } from '~/client/domains/advent/three/dachshund/tricks';
 
 export interface CostumeContext {
 	kit: Kit;
@@ -25,8 +26,10 @@ export interface CostumeSpec {
 	sleepy?: boolean;
 	/** Quieter idle animation. */
 	calm?: boolean;
-	/** Something is held in the mouth, so the tongue stays in. */
+	/** Something is held in the mouth, so the tongue stays in (and barks become muffled boofs). */
 	mouthBusy?: boolean;
+	/** How tricks adapt to this costume's props (see TrickStyle). */
+	tricks?: TrickStyle;
 	build(ctx: CostumeContext): void;
 }
 

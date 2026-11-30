@@ -19,7 +19,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
 		return res.status(400).json({ error: 'Query parameter "day" must be an integer from 1 to 25' });
 	}
 
-	const apiKey = process.env.ESV_API_KEY;
+	const apiKey = process.env.ESV_API_KEY_V2 || process.env.ESV_API_KEY;
 	let passages: PassageResult[] = entry.references.map((reference) => ({ reference, url: esvUrl(reference) }));
 	let allFetched = false;
 
@@ -31,7 +31,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
 		});
 		allFetched = fetched.every(Boolean);
 	} else {
-		console.warn('[advent] ESV_API_KEY is not set; serving reference links only');
+		console.warn('[advent] ESV_API_KEY_V2 / ESV_API_KEY is not set; serving reference links only');
 	}
 
 	const available = passages.some((p) => p.paragraphs !== undefined);

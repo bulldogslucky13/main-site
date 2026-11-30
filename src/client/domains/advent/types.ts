@@ -31,6 +31,40 @@ export const DACHSHUND_COSTUMES = [
 
 export type DachshundCostume = (typeof DACHSHUND_COSTUMES)[number];
 
+export const DACHSHUND_TRICKS = [
+	'bark', // mouth opens, head bobs up, little front-paw bounce
+	'spin', // full turn on the spot
+	'hop', // happy jump
+	'head-tilt', // long curious tilt, ears swing
+	'wiggle', // whole-body happy wiggle, tail going wild
+	'play-bow', // front down, rear up, tail wagging
+	'tail-chase', // quick circle after its own tail
+	'sit-pretty', // rises up on haunches, paws tucked
+] as const;
+
+export type DachshundTrick = (typeof DACHSHUND_TRICKS)[number];
+
+export type AdventSfx =
+	| 'door-open' // wooden creak + latch as a door swings open
+	| 'door-locked' // short wooden rattle
+	| 'star-burst' // bright magical shimmer matching the sparkle burst
+	| 'bark' // cute small-dog yip; pitch varies by day
+	| 'trick' // playful boing / jingle when a trick starts
+	| 'sheet-open' // soft page / chime
+	| 'sheet-close';
+
+export interface AdventAudio {
+	/** False until the visitor turns sound on. Persisted by the UI, not here. */
+	readonly enabled: boolean;
+	/** Turn all audio on or off. Must be called from a user gesture when enabling (creates/resumes the AudioContext). */
+	setEnabled(on: boolean): Promise<void>;
+	/** Play a sound effect. No-op when disabled. `day` (1..25) varies pitch/character, e.g. each dog's bark. */
+	play(sfx: AdventSfx, options?: { day?: number }): void;
+	/** Pause or resume background music without changing `enabled` (tab hidden, reader focus). */
+	setMusicPaused(paused: boolean): void;
+	dispose(): void;
+}
+
 export interface DachshundInstance {
 	/** Root object. Sits on y = 0, faces +Z, fits inside a 1 x 1 x 1 box centered on x/z. */
 	group: Group;
@@ -38,6 +72,12 @@ export interface DachshundInstance {
 	update(elapsedSeconds: number, deltaSeconds: number): void;
 	/** Trigger a one-shot happy reaction (hop, fast wag). Safe to call repeatedly. */
 	celebrate(): void;
+	/**
+	 * Play a one-shot trick, then blend back to idle. Safe to call mid-trick (restarts or replaces).
+	 * Poses that cannot do a trick literally (swaddled, curled, in a box) play their closest cute equivalent.
+	 * Returns the trick's duration in seconds.
+	 */
+	perform(trick: DachshundTrick): number;
 	/** Dispose geometries and materials created for this instance. */
 	dispose(): void;
 }

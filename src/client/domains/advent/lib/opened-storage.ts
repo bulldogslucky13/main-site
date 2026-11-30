@@ -55,3 +55,32 @@ export function loadHintDismissed(): boolean {
 export function saveHintDismissed(): void {
 	safeSet(HINT_KEY, '1');
 }
+
+const SOUND_KEY = 'advent:sound';
+const SOUND_NUDGE_KEY = 'advent:sound-nudge-dismissed';
+const PUP_HINT_KEY = 'advent:pup-hint-seen';
+
+/** The visitor's remembered sound choice. Off unless they turned it on before. */
+export function loadSoundOn(): boolean {
+	return safeGet(SOUND_KEY) === 'on';
+}
+
+export function saveSoundOn(on: boolean): void {
+	safeSet(SOUND_KEY, on ? 'on' : 'off');
+}
+
+export function loadSoundNudgeDismissed(): boolean {
+	return safeGet(SOUND_NUDGE_KEY) === '1';
+}
+
+export function saveSoundNudgeDismissed(): void {
+	safeSet(SOUND_NUDGE_KEY, '1');
+}
+
+export function loadPupHintSeen(): boolean {
+	return safeGet(PUP_HINT_KEY) === '1';
+}
+
+export function savePupHintSeen(): void {
+	safeSet(PUP_HINT_KEY, '1');
+}

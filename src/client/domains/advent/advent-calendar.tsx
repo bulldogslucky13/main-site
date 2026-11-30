@@ -1,7 +1,14 @@
 import Head from 'next/head';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ADVENT_DAYS } from '~/client/domains/advent/content/days';
-import { loadHintDismissed, loadOpenedDays, saveHintDismissed, saveOpenedDays } from '~/client/domains/advent/lib/opened-storage';
+import {
+	loadHintDismissed,
+	loadOpenedDays,
+	loadPupHintSeen,
+	saveHintDismissed,
+	saveOpenedDays,
+	savePupHintSeen,
+} from '~/client/domains/advent/lib/opened-storage';
 import { computeSheetLayout, BOTTOM_SHEET_FRACTION, sideSheetWidth } from '~/client/domains/advent/lib/sheet-layout';
 import {
 	ADVENT_DOOR_COUNT,
@@ -13,6 +20,7 @@ import {
 	parseOverrides,
 	UnlockOverrides,
 } from '~/client/domains/advent/lib/unlock';
+import { useAdventAudio } from '~/client/domains/advent/lib/use-advent-audio';
 import { usePrefersReducedMotion } from '~/client/domains/advent/lib/use-reduced-motion';
 import {
 	AdventScene,
@@ -22,10 +30,11 @@ import {
 	ViewRect,
 } from '~/client/domains/advent/three/scene/advent-scene';
 import { DACHSHUND_COSTUMES } from '~/client/domains/advent/types';
-import type { DachshundCostume } from '~/client/domains/advent/types';
+import type { AdventSfx, DachshundCostume, DachshundTrick } from '~/client/domains/advent/types';
 import { DayList, DayListDialog } from '~/client/domains/advent/ui/day-list';
-import { CalendarFooter, CalendarHeader, Toast } from '~/client/domains/advent/ui/overlays';
-import { ReaderSheet } from '~/client/domains/advent/ui/reader-sheet';
+import { CalendarFooter, CalendarHeader, PupHint, Toast } from '~/client/domains/advent/ui/overlays';
+import { PupControl, ReaderSheet } from '~/client/domains/advent/ui/reader-sheet';
+import type { SoundControl } from '~/client/domains/advent/ui/sound-toggle';
 
 type GraphicsState = 'ready' | 'failed' | 'lost';
 
@@ -34,6 +43,18 @@ const CANVAS_LABEL =
 
 const FONT_HREF =
 	'https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;0,700;1,400&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&display=swap';
+
+/** Spoken after the "Pet the pup" button (or a tap) so screen-reader users hear what happened. */
+const TRICK_ANNOUNCEMENTS: Record<DachshundTrick, string> = {
+	bark: 'Woof! The pup barks hello.',
+	spin: 'The pup spins around.',
+	hop: 'The pup does a happy hop.',
+	'head-tilt': 'The pup tilts its head at you.',
+	wiggle: 'The pup wiggles all over.',
+	'play-bow': 'The pup does a play bow.',
+	'tail-chase': 'The pup chases its tail.',
+	'sit-pretty': 'The pup sits up pretty.',
+};
 
 function costumeForDay(day: number): DachshundCostume {
 	return ADVENT_DAYS[day - 1]?.costume ?? DACHSHUND_COSTUMES[day - 1] ?? DACHSHUND_COSTUMES[0];
@@ -91,7 +112,11 @@ export function AdventCalendar() {
 	const [graphics, setGraphics] = useState<GraphicsState>('ready');
 	const [hintDismissed, setHintDismissed] = useState(() => loadHintDismissed());
 	const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
+	const [pupHintSeen, setPupHintSeen] = useState(loadPupHintSeen);
+	const [pupAnnouncement, setPupAnnouncement] = useState<PupControl['announcement']>(null);
 	const reducedMotion = usePrefersReducedMotion();
+	const audio = useAdventAudio();
+	const playSfx = audio.play;
 	const viewport = useViewportSize();
 	const layout = computeSheetLayout(viewport.width, viewport.height);
 	const sideWidth = sideSheetWidth(viewport.width);
@@ -177,6 +202,23 @@ export function AdventCalendar() {
 	const tapRef = useRef(handleDoorTap);
 	tapRef.current = handleDoorTap;
 
+	const markPupHintSeen = useCallback(() => {
+		setPupHintSeen(true);
+		savePupHintSeen();
+	}, []);
+
+	const handleDogPet = useCallback(
+		(_day: number, trick: DachshundTrick) => {
+			setPupAnnouncement((previous) => ({ id: (previous?.id ?? 0) + 1, text: TRICK_ANNOUNCEMENTS[trick] }));
+			markPupHintSeen();
+		},
+		[markPupHintSeen],
+	);
+	const petRef = useRef(handleDogPet);
+	petRef.current = handleDogPet;
+	const sfxRef = useRef<(sfx: AdventSfx, day: number) => void>(playSfx);
+	sfxRef.current = playSfx;
+
 	const getViewRect = useCallback((mode: ViewMode, width: number, height: number): ViewRect => {
 		const sheetLayout = computeSheetLayout(width, height);
 		if (mode === 'focus') {
@@ -206,6 +248,8 @@ export function AdventCalendar() {
 		// A fresh canvas per mount: dispose() force-loses the old context, which must never be reused.
 		const canvas = document.createElement('canvas');
 		canvas.className = 'absolute inset-0 block h-full w-full touch-none select-none';
+		// The modal reader sheet sets `pointer-events: none` on <body>; keep the pup above it tappable.
+		canvas.style.pointerEvents = 'auto';
 		canvas.setAttribute('role', 'img');
 		canvas.setAttribute('aria-label', CANVAS_LABEL);
 		stage.appendChild(canvas);
@@ -217,6 +261,8 @@ export function AdventCalendar() {
 				getViewRect,
 				getCostume: costumeForDay,
 				onDoorTap: (day) => tapRef.current(day),
+				onDogPet: (day, trick) => petRef.current(day, trick),
+				onSfx: (sfx, day) => sfxRef.current(sfx, day),
 				onContextLost: () => setGraphics('lost'),
 				onContextRestored: () => setGraphics('ready'),
 			});
@@ -259,12 +305,55 @@ export function AdventCalendar() {
 
 	useEffect(() => () => window.clearTimeout(toastTimerRef.current), []);
 
+	// Page-turn chimes as the reader opens and closes (silent until the visitor turns sound on).
+	const sheetSoundRef = useRef(sheetOpen);
+	useEffect(() => {
+		if (sheetOpen === sheetSoundRef.current) {
+			return;
+		}
+		sheetSoundRef.current = sheetOpen;
+		playSfx(sheetOpen ? 'sheet-open' : 'sheet-close', activeDay ?? undefined);
+		// Only the open/closed transition matters, not the day shown.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [sheetOpen, playSfx]);
+
+	const showPupHint = !pupHintSeen && focused && graphics === 'ready';
+	const pupHintShownRef = useRef(false);
+	if (showPupHint) {
+		pupHintShownRef.current = true;
+	}
+
 	const closeSheet = useCallback(() => {
 		window.clearTimeout(sheetTimerRef.current);
 		setSheetOpen(false);
 		setFocused(false);
 		sceneRef.current?.focus(null);
-	}, []);
+		// The pup hint is a one-time thing: once it has been seen, leaving the cubby retires it.
+		if (pupHintShownRef.current) {
+			markPupHintSeen();
+		}
+	}, [markPupHintSeen]);
+
+	const soundControl = useMemo<SoundControl | null>(
+		() => (audio.available ? { on: audio.on, onToggle: audio.toggle } : null),
+		[audio.available, audio.on, audio.toggle],
+	);
+	const pupControl = useMemo<PupControl | null>(
+		() =>
+			graphics === 'ready'
+				? {
+						onPet: () => {
+							sceneRef.current?.petDog();
+						},
+						announcement: pupAnnouncement,
+				  }
+				: null,
+		[graphics, pupAnnouncement],
+	);
+	const isPupPointer = useCallback(
+		(event: PointerEvent) => sceneRef.current?.hitTestDog(event.clientX, event.clientY) ?? false,
+		[],
+	);
 
 	const activeEntry = activeDay === null ? null : ADVENT_DAYS[activeDay - 1] ?? null;
 	const neighbors = activeDay === null ? { prev: null, next: null } : neighborDays(season, activeDay);
@@ -287,6 +376,9 @@ export function AdventCalendar() {
 				hidden={focusMode}
 				previewLabel={previewLabel}
 				onShowList={() => setListOpen(true)}
+				sound={soundControl}
+				showSoundNudge={audio.nudge && graphics !== 'failed'}
+				onDismissSoundNudge={audio.dismissNudge}
 			/>
 
 			{graphics === 'failed' ? (
@@ -318,6 +410,11 @@ export function AdventCalendar() {
 
 			<Toast message={toast?.message ?? null} id={toast?.id ?? 0} />
 
+			<PupHint
+				visible={showPupHint}
+				area={{ left: 0, width: layout === 'side' ? viewport.width - sideWidth : viewport.width }}
+			/>
+
 			<ReaderSheet
 				day={activeEntry}
 				open={sheetOpen}
@@ -328,6 +425,9 @@ export function AdventCalendar() {
 				reducedMotion={reducedMotion}
 				onNavigate={(day) => openDay(day, { fromReader: true })}
 				onClose={closeSheet}
+				pup={pupControl}
+				sound={soundControl}
+				isPupPointer={isPupPointer}
 			/>
 
 			<DayListDialog

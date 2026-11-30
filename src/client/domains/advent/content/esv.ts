@@ -1,5 +1,5 @@
 /**
- * Server-side helpers for the ESV API. Import from API routes only: reads ESV_API_KEY.
+ * Server-side helpers for the ESV API. Import from API routes only: reads ESV_API_KEY_V2 (or ESV_API_KEY).
  * Terms: https://api.esv.org/ (max 500 verses or half a book per query/page, 5,000 queries/day,
  * 1,000/hour, 60/minute, do not store more than 500 verses, link to www.esv.org).
  */
@@ -25,11 +25,13 @@ export function toParagraphs(raw: string): string[] {
 				.map((line) => line.trim())
 				.filter(Boolean)
 				.join(' ')
-				.replace(/\[\d+\]\s*/g, '')
 				.replace(/\s{2,}/g, ' ')
+				// Normalize verse markers to "[N] ": one space after, and never glued to the previous word.
+				.replace(/\s*\[(\d+(?::\d+)?)\]\s*/g, ' [$1] ')
 				.trim(),
 		)
-		.filter((p) => p.length > 0);
+		// Drop blocks that are empty or only a verse marker.
+		.filter((p) => p.replace(/\[\d+(?::\d+)?\]/g, '').trim().length > 0);
 }
 
 /** Fetch one reference. Returns paragraphs, or undefined on any failure. Never throws, never logs the key. */
@@ -40,8 +42,8 @@ export async function fetchEsvPassage(reference: string, apiKey: string): Promis
 		const params = new URLSearchParams({
 			q: reference,
 			'include-passage-references': 'false',
-			'include-verse-numbers': 'false',
-			'include-first-verse-numbers': 'false',
+			'include-verse-numbers': 'true',
+			'include-first-verse-numbers': 'true',
 			'include-footnotes': 'false',
 			'include-footnote-body': 'false',
 			'include-headings': 'false',

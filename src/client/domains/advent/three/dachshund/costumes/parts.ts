@@ -295,11 +295,13 @@ export function scarf(ctx: CostumeContext, options: ScarfOptions): void {
 		pivots.push(pivot);
 	});
 	ctx.animate((s) => {
+		// tails hang with gravity against trick leans and fly out when spinning
+		const flyOut = Math.min(0.6, Math.abs(s.spinRate) * 0.04);
 		for (let i = 0; i < pivots.length; i += 1) {
 			const p = pivots[i];
 			if (!p) continue;
-			p.rotation.x = 0.12 + Math.sin(s.time * 1.6 + i) * 0.06 - s.hop * 2;
-			p.rotation.z = (i === 0 ? 1 : -1) * 0.12 + Math.sin(s.time * 1.3 + i * 2) * 0.05;
+			p.rotation.x = 0.12 + Math.sin(s.time * 1.6 + i) * 0.06 - s.hop * 2 - s.bodyPitch - flyOut;
+			p.rotation.z = (i === 0 ? 1 : -1) * 0.12 + Math.sin(s.time * 1.3 + i * 2) * 0.05 - s.bodyRoll;
 		}
 	});
 }
@@ -443,7 +445,7 @@ export function bell(ctx: CostumeContext, parent: Object3D, position: Vec3, size
 	ctx.animate((s) => {
 		const speed = 4 + s.excitement * 14;
 		pivot.rotation.z = Math.sin(s.time * speed + phase) * (0.15 + s.excitement * 0.35);
-		pivot.rotation.x = Math.sin(s.time * speed * 0.7 + phase) * 0.08 - s.hop * 2;
+		pivot.rotation.x = Math.sin(s.time * speed * 0.7 + phase) * 0.08 - s.hop * 2 - s.bodyPitch;
 	});
 	return pivot;
 }

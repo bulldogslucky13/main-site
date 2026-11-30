@@ -26,9 +26,11 @@ export const candleLight: CostumeSpec = {
 	pose: 'beg',
 	coat: 'red',
 	tweaks: { headPitch: 0.28 },
+	// the paws hold the candle and the flame sits just under the chin
+	tricks: { pawsBusy: true, noseUpOnly: true },
 	build(ctx) {
 		const { kit, rig } = ctx;
-		const holder = kit.group(rig.dog, { position: [0, 0.3, 0.13] });
+		const holder = kit.group(rig.dog, { position: [0, 0.3, 0.13] }, 'held-candle');
 		const gold = kit.metal(GOLD);
 		kit.cylinder(gold, holder, [0, 0, 0], 0.05, 0.012, undefined, 18);
 		kit.mesh(kit.torusGeo(0.05, 0.007, 5, 18), gold, holder, { rotation: [Math.PI / 2, 0, 0] });
@@ -36,13 +38,16 @@ export const candleLight: CostumeSpec = {
 		kit.cylinder(wax, holder, [0, 0.055, 0], 0.024, 0.1, undefined, 14);
 		kit.ball(wax, holder, [0.012, 0.098, 0.016], [0.008, 0.014, 0.008]);
 		kit.cylinder(kit.color(0x2a2018), holder, [0, 0.11, 0], 0.002, 0.012, undefined, 4);
-		flame(ctx, holder, [0, 0.112, 0], 1.15);
+		const fire = flame(ctx, holder, [0, 0.112, 0], 1.15);
 		for (let i = 0; i < 3; i += 1) {
 			const a = (i / 3) * Math.PI * 2 + 0.4;
 			hollySprig(kit, holder, [Math.sin(a) * 0.045, 0.012, Math.cos(a) * 0.045], [-1.2, a, 0], 0.8);
 		}
 		ctx.animate((s) => {
 			holder.rotation.z = Math.sin(s.time * 1.4) * 0.03;
+			// the flame stays upright while the body leans, and trails a little when turning
+			fire.rotation.x = -s.bodyPitch;
+			fire.rotation.z += -s.bodyRoll - holder.rotation.z + Math.max(-0.4, Math.min(0.4, s.spinRate * 0.04));
 		});
 	},
 };
@@ -52,6 +57,8 @@ export const giftBox: CostumeSpec = {
 	pose: 'sit',
 	coat: 'cream',
 	tweaks: { tailElevation: 1.15 },
+	// tricks stay inside the box: hops and peekaboo instead of turns and leans
+	tricks: { confined: true },
 	build(ctx) {
 		const { kit, rig } = ctx;
 		rig.dog.position.y = 0.02;
@@ -101,7 +108,8 @@ export const scrollAndBow: CostumeSpec = {
 	tweaks: { headPitch: 0.18 },
 	build(ctx) {
 		const { kit, rig } = ctx;
-		const scroll = kit.group(rig.dog, { position: [0, 0.048, 0.25] });
+		// on the floor at the paws: it follows the dog round but stays down when it hops
+		const scroll = kit.group(rig.ground, { position: [0, 0.048, 0.25] });
 		const parchment = kit.color(0xf2e2bb, 0.85);
 		const wood = kit.color(DARK_WOOD, 0.6);
 		const gold = kit.metal(GOLD);

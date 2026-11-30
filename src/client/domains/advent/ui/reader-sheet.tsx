@@ -6,7 +6,16 @@ import { BOTTOM_SHEET_FRACTION, SheetLayout } from '~/client/domains/advent/lib/
 import { formatDecemberDay } from '~/client/domains/advent/lib/unlock';
 import type { AdventDay } from '~/client/domains/advent/types';
 import { Divider, HollySprig } from '~/client/domains/advent/ui/ornaments';
+import { PawGlyph } from '~/client/domains/advent/ui/overlays';
 import { PassageSection } from '~/client/domains/advent/ui/passage-section';
+import { SheetSoundToggle, SoundControl } from '~/client/domains/advent/ui/sound-toggle';
+
+export interface PupControl {
+	/** Keyboard / screen-reader path to the same tap interaction as the 3D pup. */
+	onPet(): void;
+	/** Latest thing the pup did, announced politely. */
+	announcement: { id: number; text: string } | null;
+}
 
 export interface ReaderSheetProps {
 	day: AdventDay | null;
@@ -18,6 +27,11 @@ export interface ReaderSheetProps {
 	reducedMotion: boolean;
 	onNavigate(day: number): void;
 	onClose(): void;
+	/** Null when there is no pup to play with (e.g. the 3D scene is unavailable). */
+	pup: PupControl | null;
+	sound: SoundControl | null;
+	/** Pointer presses on the pup must not dismiss the sheet. */
+	isPupPointer(event: PointerEvent): boolean;
 }
 
 const PLAN_NAME = 'Old Time Christmas: Old Testament Promises Kept';
@@ -66,6 +80,9 @@ export function ReaderSheet({
 	reducedMotion,
 	onNavigate,
 	onClose,
+	pup,
+	sound,
+	isPupPointer,
 }: ReaderSheetProps) {
 	const dragControls = useDragControls();
 	const scrollRef = useRef<HTMLDivElement>(null);
@@ -96,6 +113,9 @@ export function ReaderSheet({
 								key="advent-reader-overlay"
 								className="fixed inset-0 z-40"
 								style={{
+									// Let taps through to the 3D pup above the sheet; outside taps still dismiss via the
+									// dialog's pointer-down-outside handling.
+									pointerEvents: 'none',
 									background: isBottom
 										? 'linear-gradient(to bottom, rgba(4,9,30,0) 0%, rgba(4,9,30,0.05) 30%, rgba(4,9,30,0.55) 100%)'
 										: 'linear-gradient(to right, rgba(4,9,30,0) 30%, rgba(4,9,30,0.5) 100%)',
@@ -112,6 +132,11 @@ export function ReaderSheet({
 							onOpenAutoFocus={(event) => {
 								event.preventDefault();
 								titleRef.current?.focus();
+							}}
+							onPointerDownOutside={(event) => {
+								if (isPupPointer(event.detail.originalEvent)) {
+									event.preventDefault();
+								}
 							}}
 						>
 							<motion.div
@@ -178,6 +203,30 @@ export function ReaderSheet({
 									<Description className="advent-reading mt-0.5 text-[16px] italic text-[#6b4a2f] sm:text-[17px]">
 										{day.theme}
 									</Description>
+									{pup || sound ? (
+										// Buttons here must not start the sheet's drag-to-dismiss.
+										<div
+											className="mt-2.5 flex flex-wrap items-center gap-2"
+											onPointerDown={(event) => event.stopPropagation()}
+										>
+											{pup ? (
+												<button
+													type="button"
+													onClick={pup.onPet}
+													className="flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#e3cfa4] bg-white/60 px-3.5 text-[14px] font-semibold text-[#5a1a1e] transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b8862f]"
+												>
+													<PawGlyph className="h-4 w-4 text-[#a3212a]" />
+													Pet the pup
+												</button>
+											) : null}
+											{sound ? <SheetSoundToggle sound={sound} /> : null}
+											<p className="sr-only" aria-live="polite">
+												{pup?.announcement ? (
+													<span key={pup.announcement.id}>{pup.announcement.text}</span>
+												) : null}
+											</p>
+										</div>
+									) : null}
 									<Close asChild>
 										<button
 											type="button"

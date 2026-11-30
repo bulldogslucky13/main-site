@@ -1,6 +1,6 @@
 import { Box3, Group, Vector3 } from 'three';
 import { DACHSHUND_COSTUMES } from '~/client/domains/advent/types';
-import type { DachshundCostume, DachshundInstance } from '~/client/domains/advent/types';
+import type { DachshundCostume, DachshundInstance, DachshundTrick } from '~/client/domains/advent/types';
 import { createAnimator } from './animation';
 import type { CostumeAnimator } from './animation';
 import { buildDog } from './body';
@@ -9,6 +9,7 @@ import { COSTUMES } from './costumes';
 import { createConvert } from './costumes/types';
 import { createRandom, Kit } from './kit';
 import { resolvePose } from './poses';
+import { resolveTrickVariant } from './tricks';
 
 /** Preferred scale of the design-space dog; shrunk further only when a costume would not fit. */
 const DESIGN_SCALE = 0.95;
@@ -41,6 +42,7 @@ export function createDachshund(costume: DachshundCostume): DachshundInstance {
 		sleepy: spec.sleepy ?? false,
 		calm: spec.calm ?? false,
 		tongue: !spec.mouthBusy,
+		tricks: spec.tricks,
 	});
 	// settle into the first animated frame, then fit that pose (with neutral breathing, the lowest the
 	// torso ever reaches) into the unit box
@@ -62,6 +64,7 @@ export function createDachshund(costume: DachshundCostume): DachshundInstance {
 		celebrate: () => {
 			if (!disposed) animator.celebrate();
 		},
+		perform: (trick) => (disposed ? 0 : animator.perform(trick)),
 		dispose: () => {
 			if (disposed) return;
 			disposed = true;
@@ -69,6 +72,21 @@ export function createDachshund(costume: DachshundCostume): DachshundInstance {
 			kit.dispose();
 		},
 	};
+}
+
+/**
+ * What a costume's dog plays for `trick`: the trick itself, or the closest cute equivalent its pose allows
+ * (e.g. 'yawn' for a sleeping pup's bark). For review tools.
+ */
+export function dachshundTrickName(costume: DachshundCostume, trick: DachshundTrick): string {
+	const spec = COSTUMES[costume];
+	return resolveTrickVariant(trick, {
+		pose: spec.pose,
+		sleepy: spec.sleepy ?? false,
+		calm: spec.calm ?? false,
+		mouthBusy: spec.mouthBusy ?? false,
+		style: spec.tricks ?? {},
+	}).name;
 }
 
 function fitToUnitBox(root: Group): void {

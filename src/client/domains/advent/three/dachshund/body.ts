@@ -29,6 +29,13 @@ export interface DogRig {
 	props: Group;
 	/** Celebrate hop moves this group. */
 	hop: Group;
+	/** Trick pivot between `hop` and `dog`; tricks rotate / lift it and always return it to identity. */
+	trick: Group;
+	/**
+	 * Floor-level props that belong to the dog (a crook, a scroll, a gift at its paws). They follow the dog's turns
+	 * during tricks but stay on the floor when it hops or rears up.
+	 */
+	ground: Group;
 	/** The dog itself; costumes may offset it (e.g. lift it into a box). */
 	dog: Group;
 	/** Torso frame: origin at body centre, +Z along the spine toward the head, +Y up off the back. */
@@ -45,6 +52,10 @@ export interface DogRig {
 	headRadius: number;
 	/** In head space, just under the front of the snout: things held in the mouth go here. */
 	mouth: Vec3;
+	/** Lower-jaw hinge (rotation.x > 0 opens the mouth). Holds the chin and the panting tongue. */
+	jaw: Group;
+	/** Mouth interior (throat and tongue), hidden while the jaw is closed. */
+	mouthParts: Object3D[];
 	nose: Mesh;
 	tongue: Mesh;
 	eyes: Group[];
@@ -61,6 +72,10 @@ export interface DogRig {
 	tailTip: Group;
 	frontLegs: Object3D[];
 	rearLegs: Object3D[];
+	/** Hinge at the shoulders holding both front legs (rotation.x < 0 swings the paws forward). */
+	frontLegRoot: Group;
+	/** Hinge at the hips holding both rear legs / haunches. */
+	rearLegRoot: Group;
 	/** Dog-space front paw positions (+X side first). Null when the pose has no front legs. */
 	frontPaws: [Vector3, Vector3] | null;
 }
@@ -111,8 +126,10 @@ export function buildDog(kit: Kit, coat: Coat, pose: PoseSpec, variation: DogVar
 	const root = new Group();
 	root.name = 'dachshund-root';
 	const props = kit.group(root, {}, 'props');
+	const ground = kit.group(root, {}, 'ground');
 	const hop = kit.group(root, {}, 'hop');
-	const dog = kit.group(hop, {}, 'dog');
+	const trick = kit.group(hop, {}, 'trick');
+	const dog = kit.group(trick, {}, 'dog');
 
 	const bodyR = variation.bodyRadius;
 	const hip = v(pose.hip);
@@ -185,10 +202,22 @@ export function buildDog(kit: Kit, coat: Coat, pose: PoseSpec, variation: DogVar
 	kit.ball(mats.coat, head, [0, 0, 0], [hr, hr * 0.93, hr * 1.02]);
 	kit.ball(mats.coat, head, [0, -0.035, 0.055], [hr * 0.68, hr * 0.58, hr * 0.7]);
 	kit.limb(muzzleMat, head, [0, -0.03, 0.07], [0, -0.042, 0.07 + snoutLen], 0.047, 12);
-	kit.ball(muzzleMat, head, [0, -0.068, 0.09 + snoutLen * 0.4], [0.036, 0.022, snoutLen * 0.55]);
+	// lower jaw: hinged behind the muzzle so a bark can open the mouth; closed it is exactly the old chin
+	const hinge: Vec3 = [0, -0.05, 0.05];
+	const jaw = kit.group(head, { position: hinge }, 'jaw');
+	const inJaw = (p: Vec3): Vec3 => [p[0] - hinge[0], p[1] - hinge[1], p[2] - hinge[2]];
+	kit.ball(muzzleMat, jaw, inJaw([0, -0.068, 0.09 + snoutLen * 0.4]), [0.036, 0.022, snoutLen * 0.55]);
 	const nose = kit.ball(mats.nose, head, [0, -0.032, 0.11 + snoutLen], [0.03, 0.024, 0.022]);
-	const tongue = kit.ball(mats.tongue, head, [0, -0.082, 0.1 + snoutLen * 0.55], [0.02, 0.008, 0.032]);
+	const tongue = kit.ball(mats.tongue, jaw, inJaw([0, -0.082, 0.1 + snoutLen * 0.55]), [0.02, 0.008, 0.032]);
 	tongue.visible = false;
+	const mouthMat = kit.material('mouth', { color: 0x4a1418, roughness: 0.6 });
+	const mouthParts: Object3D[] = [
+		// dark throat under the muzzle, revealed as the jaw drops
+		kit.bead(mouthMat, head, [0, -0.07, 0.085 + snoutLen * 0.3], [0.03, 0.022, snoutLen * 0.5]),
+		// tongue lying on the lower jaw
+		kit.bead(mats.tongue, jaw, inJaw([0, -0.05, 0.09 + snoutLen * 0.45]), [0.024, 0.009, snoutLen * 0.42]),
+	];
+	for (const part of mouthParts) part.visible = false;
 
 	if (mats.patch && coat.patch !== undefined && !hasTan) {
 		// piebald eye patch
@@ -225,25 +254,36 @@ export function buildDog(kit: Kit, coat: Coat, pose: PoseSpec, variation: DogVar
 	const [earL, earR] = ears as [Group, Group];
 
 	// ----- legs -----
+	// Each pair hangs from a hinge group (identity rotation at rest) so tricks can tuck or plant them.
 	const legR = variation.legRadius;
 	const pawMat = hasTan ? mats.tan : mats.coat;
 	const frontLegs: Object3D[] = [];
 	const rearLegs: Object3D[] = [];
 	let frontPaws: [Vector3, Vector3] | null = null;
+	const frontHinge = frontLegHinge(pose);
+	const rearHinge = rearLegHinge(pose);
+	const frontLegRoot = kit.group(dog, { position: frontHinge }, 'front-legs');
+	const rearLegRoot = kit.group(dog, { position: rearHinge }, 'rear-legs');
+	const inFront = (p: Vec3): Vec3 => [p[0] - frontHinge[0], p[1] - frontHinge[1], p[2] - frontHinge[2]];
+	const inRear = (p: Vec3): Vec3 => [p[0] - rearHinge[0], p[1] - rearHinge[1], p[2] - rearHinge[2]];
 	if (pose.frontLeg) {
 		const { top, paw } = pose.frontLeg;
 		for (const [t, p] of [
 			[top, paw],
 			[mirror(top), mirror(paw)],
 		] as const) {
-			frontLegs.push(kit.limb(mats.coat, dog, t, p, legR, 8));
-			frontLegs.push(kit.ball(pawMat, dog, [p[0], p[1], p[2] + 0.012], [legR * 1.15, legR * 0.78, legR * 1.4]));
+			frontLegs.push(kit.limb(mats.coat, frontLegRoot, inFront(t), inFront(p), legR, 8));
+			frontLegs.push(
+				kit.ball(pawMat, frontLegRoot, inFront([p[0], p[1], p[2] + 0.012]), [legR * 1.15, legR * 0.78, legR * 1.4]),
+			);
 		}
 		frontPaws = [v(paw), v(mirror(paw))];
 	} else if (pose.kind === 'curl' && pose.haunch) {
 		const p = pose.haunch.paw;
-		frontLegs.push(kit.ball(pawMat, dog, p, [legR * 1.2, legR * 0.8, legR * 1.4]));
-		frontLegs.push(kit.ball(pawMat, dog, [p[0] + 0.075, p[1], p[2] + 0.01], [legR * 1.2, legR * 0.8, legR * 1.4]));
+		frontLegs.push(kit.ball(pawMat, frontLegRoot, inFront(p), [legR * 1.2, legR * 0.8, legR * 1.4]));
+		frontLegs.push(
+			kit.ball(pawMat, frontLegRoot, inFront([p[0] + 0.075, p[1], p[2] + 0.01]), [legR * 1.2, legR * 0.8, legR * 1.4]),
+		);
 	}
 	if (pose.rearLeg) {
 		const { top, paw } = pose.rearLeg;
@@ -251,19 +291,25 @@ export function buildDog(kit: Kit, coat: Coat, pose: PoseSpec, variation: DogVar
 			[top, paw],
 			[mirror(top), mirror(paw)],
 		] as const) {
-			rearLegs.push(kit.ball(mats.coat, dog, [t[0], t[1] + 0.03, t[2]], [0.05, 0.065, 0.07]));
-			rearLegs.push(kit.limb(mats.coat, dog, t, p, legR, 8));
-			rearLegs.push(kit.ball(pawMat, dog, [p[0], p[1], p[2] + 0.012], [legR * 1.15, legR * 0.78, legR * 1.4]));
+			rearLegs.push(kit.ball(mats.coat, rearLegRoot, inRear([t[0], t[1] + 0.03, t[2]]), [0.05, 0.065, 0.07]));
+			rearLegs.push(kit.limb(mats.coat, rearLegRoot, inRear(t), inRear(p), legR, 8));
+			rearLegs.push(
+				kit.ball(pawMat, rearLegRoot, inRear([p[0], p[1], p[2] + 0.012]), [legR * 1.15, legR * 0.78, legR * 1.4]),
+			);
 		}
 	}
 	if (pose.haunch) {
 		const sides = pose.kind === 'curl' ? [pose.haunch.thigh] : [pose.haunch.thigh, mirror(pose.haunch.thigh)];
 		sides.forEach((thigh, i) => {
-			rearLegs.push(kit.ball(mats.coat, dog, thigh, [0.05, 0.068, 0.085]));
+			rearLegs.push(kit.ball(mats.coat, rearLegRoot, inRear(thigh), [0.05, 0.068, 0.085]));
 			if (pose.kind === 'curl' || !pose.haunch) return;
 			const paw = i === 0 ? pose.haunch.paw : mirror(pose.haunch.paw);
-			rearLegs.push(kit.limb(mats.coat, dog, [thigh[0], thigh[1] - 0.03, thigh[2] + 0.03], paw, legR * 0.95, 8));
-			rearLegs.push(kit.ball(pawMat, dog, [paw[0], paw[1], paw[2] + 0.01], [legR * 1.1, legR * 0.72, legR * 1.6]));
+			rearLegs.push(
+				kit.limb(mats.coat, rearLegRoot, inRear([thigh[0], thigh[1] - 0.03, thigh[2] + 0.03]), inRear(paw), legR * 0.95, 8),
+			);
+			rearLegs.push(
+				kit.ball(pawMat, rearLegRoot, inRear([paw[0], paw[1], paw[2] + 0.01]), [legR * 1.1, legR * 0.72, legR * 1.6]),
+			);
 		});
 	}
 
@@ -304,6 +350,8 @@ export function buildDog(kit: Kit, coat: Coat, pose: PoseSpec, variation: DogVar
 		root,
 		props,
 		hop,
+		trick,
+		ground,
 		dog,
 		torso,
 		torsoHalfLength,
@@ -314,6 +362,8 @@ export function buildDog(kit: Kit, coat: Coat, pose: PoseSpec, variation: DogVar
 		head,
 		headRadius: hr,
 		mouth: [0, -0.085, 0.07 + snoutLen * 0.75],
+		jaw,
+		mouthParts,
 		nose,
 		tongue,
 		eyes,
@@ -327,8 +377,23 @@ export function buildDog(kit: Kit, coat: Coat, pose: PoseSpec, variation: DogVar
 		tailTip,
 		frontLegs,
 		rearLegs,
+		frontLegRoot,
+		rearLegRoot,
 		frontPaws,
 	};
+}
+
+/** Shoulder hinge for the front legs (midline, at the top of the legs). */
+function frontLegHinge(pose: PoseSpec): Vec3 {
+	if (pose.frontLeg) return [0, pose.frontLeg.top[1], pose.frontLeg.top[2]];
+	return [0, 0, 0];
+}
+
+/** Hip hinge for the rear legs: top of standing legs, or the thighs when sitting / lying. */
+function rearLegHinge(pose: PoseSpec): Vec3 {
+	if (pose.rearLeg) return [0, pose.rearLeg.top[1], pose.rearLeg.top[2]];
+	if (pose.haunch && pose.kind !== 'curl') return [0, pose.haunch.thigh[1], pose.haunch.thigh[2]];
+	return [0, 0, 0];
 }
 
 function addTorsoPatches(

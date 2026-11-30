@@ -6,6 +6,7 @@ const DURATION = 1.8;
 const vertexShader = /* glsl */ `
 	uniform float uAge;
 	uniform float uScale;
+	uniform float uSize;
 	uniform vec3 uOrigin;
 	attribute vec3 aVelocity;
 	attribute vec3 aColor;
@@ -23,7 +24,7 @@ const vertexShader = /* glsl */ `
 		vAlpha = (1.0 - smoothstep(0.75, 1.6, t)) * smoothstep(0.0, 0.05, t);
 		vColor = aColor;
 		vSpin = aSeed * 6.2831 + t * 4.0;
-		gl_PointSize = (0.07 + aSeed * 0.11) * uScale * (1.1 - 0.4 * t) / -mv.z;
+		gl_PointSize = (0.07 + aSeed * 0.11) * uSize * uScale * (1.1 - 0.4 * t) / -mv.z;
 		gl_Position = projectionMatrix * mv;
 	}
 `;
@@ -56,9 +57,23 @@ export interface SparkleBurst {
 	setScale(scale: number): void;
 }
 
+export interface SparkleBurstOptions {
+	count?: number;
+	/** Multiplies how far the sparkles fly (1 = the full door-opening burst). */
+	spread?: number;
+	/** Multiplies the sparkle size. */
+	size?: number;
+	seed?: number;
+}
+
 /** A one-shot burst of gold, red, green and white sparkles. Reused for every door. */
-export function createSparkleBurst(count = 140): SparkleBurst {
-	const rand = seeded(77);
+export function createSparkleBurst({
+	count = 140,
+	spread = 1,
+	size = 1,
+	seed = 77,
+}: SparkleBurstOptions = {}): SparkleBurst {
+	const rand = seeded(seed);
 	const palette = ['#ffd45c', '#ffe9a8', '#ff4d4d', '#5fe08a', '#ffffff', '#ffc23d'].map((hex) => new Color(hex));
 	const positions = new Float32Array(count * 3);
 	const velocity = new Float32Array(count * 3);
@@ -68,7 +83,7 @@ export function createSparkleBurst(count = 140): SparkleBurst {
 		// Mostly forward (toward the camera) and upward, like a little fountain from the cubby.
 		const theta = rand() * Math.PI * 2;
 		const up = rand() * 0.9 + 0.1;
-		const speed = 1.2 + rand() * 2.6;
+		const speed = (1.2 + rand() * 2.6) * spread;
 		velocity[i * 3] = Math.cos(theta) * speed * 0.9;
 		velocity[i * 3 + 1] = (up * 1.3 + 0.2) * speed * 0.75;
 		velocity[i * 3 + 2] = (0.6 + rand() * 0.8) * speed * 0.55;
@@ -87,6 +102,7 @@ export function createSparkleBurst(count = 140): SparkleBurst {
 		uniforms: {
 			uAge: { value: 0 },
 			uScale: { value: 1 },
+			uSize: { value: size },
 			uOrigin: { value: new Vector3() },
 		},
 		vertexShader,
