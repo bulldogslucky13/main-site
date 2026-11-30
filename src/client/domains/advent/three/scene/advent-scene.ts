@@ -56,8 +56,6 @@ export interface AdventScene {
 	celebrate(day: number): void;
 	focus(day: number | null): void;
 	rattle(day: number): void;
-	/** Pet the focused pup (keyboard / button path). Returns the trick, or null when no pup is focused. */
-	petDog(): DachshundTrick | null;
 	/** Is this screen point on (or near) the focused pup? */
 	hitTestDog(clientX: number, clientY: number): boolean;
 	setReducedMotion(reduced: boolean): void;
@@ -503,9 +501,6 @@ export function createAdventScene(options: AdventSceneOptions): AdventScene {
 		rattle(day) {
 			doors.rattle(day);
 			sfx('door-locked', day);
-		},
-		petDog() {
-			return petFocused();
 		},
 		hitTestDog(clientX, clientY) {
 			return hitsFocusedDog(clientX, clientY);

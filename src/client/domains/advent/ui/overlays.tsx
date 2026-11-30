@@ -1,20 +1,18 @@
 import { forwardRef, type JSX } from 'react';
 import type { SeasonState } from '~/client/domains/advent/lib/unlock';
 import { StarGlyph } from '~/client/domains/advent/ui/ornaments';
-import { SoundControl, SoundNudge, SoundToggle } from '~/client/domains/advent/ui/sound-toggle';
+import { SOUND_TOGGLE_SLOT_CLASS } from '~/client/domains/advent/ui/sound-toggle';
 
 interface HeaderProps {
 	hidden: boolean;
 	previewLabel: string | null;
 	onShowList(): void;
-	/** Null when audio is unavailable (the toggle is hidden). */
-	sound: SoundControl | null;
-	showSoundNudge: boolean;
-	onDismissSoundNudge(): void;
+	/** Leave room in the top-right corner for the always-visible sound toggle (rendered separately). */
+	soundSlot: boolean;
 }
 
 export const CalendarHeader = forwardRef<HTMLElement, HeaderProps>(function CalendarHeader(
-	{ hidden, previewLabel, onShowList, sound, showSoundNudge, onDismissSoundNudge },
+	{ hidden, previewLabel, onShowList, soundSlot },
 	ref,
 ) {
 	return (
@@ -41,7 +39,7 @@ export const CalendarHeader = forwardRef<HTMLElement, HeaderProps>(function Cale
 					</p>
 				) : null}
 			</div>
-			<div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row-reverse sm:items-center">
+			<div className="flex shrink-0 items-center gap-2">
 				<button
 					type="button"
 					onClick={onShowList}
@@ -53,12 +51,7 @@ export const CalendarHeader = forwardRef<HTMLElement, HeaderProps>(function Cale
 					</svg>
 					All days
 				</button>
-				{sound ? (
-					<div className="relative">
-						<SoundToggle sound={sound} tabIndex={hidden ? -1 : 0} />
-						{showSoundNudge && !hidden ? <SoundNudge onDismiss={onDismissSoundNudge} /> : null}
-					</div>
-				) : null}
+				{soundSlot ? <span className={SOUND_TOGGLE_SLOT_CLASS} aria-hidden="true" /> : null}
 			</div>
 		</header>
 	);

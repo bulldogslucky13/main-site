@@ -1,3 +1,5 @@
+import { motion } from 'framer-motion';
+import type { ReactNode } from 'react';
 import { SOUND_TOGGLE_ATTRIBUTE } from '~/client/domains/advent/lib/use-advent-audio';
 
 export interface SoundControl {
@@ -22,51 +24,70 @@ function SpeakerIcon({ on, className }: { on: boolean; className?: string }) {
 
 const TOGGLE_PROPS = { [SOUND_TOGGLE_ATTRIBUTE]: '' };
 
-/** Speaker button for the night-sky header. */
-export function SoundToggle({ sound, tabIndex }: { sound: SoundControl; tabIndex?: number }) {
+/** Shared so the button glides between its two homes (calendar and open reader sheet) instead of jumping. */
+const TOGGLE_LAYOUT_ID = 'advent-sound-toggle';
+
+/** Round speaker button for the night sky. */
+export function SoundToggle({ sound, reducedMotion }: { sound: SoundControl; reducedMotion: boolean }) {
 	return (
-		<button
+		<motion.button
 			type="button"
 			{...TOGGLE_PROPS}
+			layoutId={TOGGLE_LAYOUT_ID}
+			transition={reducedMotion ? { duration: 0 } : { type: 'spring', damping: 32, stiffness: 300, mass: 0.9 }}
 			onClick={sound.onToggle}
 			aria-pressed={sound.on}
 			aria-label="Sound"
 			title={sound.on ? 'Sound on: tap to mute' : 'Sound off: tap for carols'}
-			tabIndex={tabIndex}
-			className={`pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full ring-1 backdrop-blur transition focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#f3d68a] ${
+			className={`pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full ring-1 backdrop-blur transition-[color,background-color,box-shadow] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#f3d68a] ${
 				sound.on
 					? 'bg-[#f3d68a] text-[#5a1a1e] ring-[#f3d68a] hover:bg-[#f7e2a8]'
 					: 'bg-[#0b1638]/70 text-[#fff6e3] ring-[#f3d68a]/50 hover:bg-[#13214d]/80'
 			}`}
 		>
 			<SpeakerIcon on={sound.on} className="h-5 w-5" />
-		</button>
+		</motion.button>
 	);
 }
 
-/** Compact pill for the cream reader sheet. */
-export function SheetSoundToggle({ sound }: { sound: SoundControl }) {
+/** Size of the gap the calendar header leaves for the toggle in the top-right corner. */
+export const SOUND_TOGGLE_SLOT_CLASS = 'h-11 w-11 shrink-0';
+
+/**
+ * The sound toggle, pinned to the top-right corner (lined up with the header's padding) at all times. While the
+ * reader sheet is open it is rendered inside the sheet's dialog so it stays clickable and keyboard-reachable; on wide
+ * screens it then sits just left of the side panel (`avoidRight`, in px).
+ */
+export function FloatingSoundToggle({
+	sound,
+	reducedMotion,
+	avoidRight = 0,
+	className = '',
+	nudge = null,
+}: {
+	sound: SoundControl;
+	reducedMotion: boolean;
+	avoidRight?: number;
+	className?: string;
+	nudge?: ReactNode;
+}) {
 	return (
-		<button
-			type="button"
-			{...TOGGLE_PROPS}
-			onClick={sound.onToggle}
-			aria-pressed={sound.on}
-			aria-label="Sound"
-			title={sound.on ? 'Sound on: tap to mute' : 'Sound off: tap for carols'}
-			className={`flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 text-[14px] font-semibold transition focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#b8862f] ${
-				sound.on
-					? 'border-[#b8862f] bg-[#f3d68a] text-[#5a1a1e]'
-					: 'border-[#e3cfa4] bg-white/60 text-[#5a1a1e] hover:bg-white'
-			}`}
+		<div
+			className={`pointer-events-none fixed ${avoidRight > 0 ? '' : 'right-4 sm:right-6'} ${className}`}
+			style={{
+				top: 'calc(env(safe-area-inset-top, 0px) + 14px)',
+				right: avoidRight > 0 ? avoidRight + 16 : undefined,
+			}}
 		>
-			<SpeakerIcon on={sound.on} className="h-[18px] w-[18px]" />
-			<span aria-hidden="true">{sound.on ? 'Sound on' : 'Sound off'}</span>
-		</button>
+			<div className="relative">
+				<SoundToggle sound={sound} reducedMotion={reducedMotion} />
+				{nudge}
+			</div>
+		</div>
 	);
 }
 
-/** One-time speech bubble under the header toggle. */
+/** One-time speech bubble under the sound toggle. */
 export function SoundNudge({ onDismiss }: { onDismiss(): void }) {
 	return (
 		<div className="advent-fade-in pointer-events-auto absolute right-0 top-full mt-2.5 flex items-center gap-1 whitespace-nowrap rounded-full bg-[#fbf6ec] py-1 pl-3.5 pr-1 text-[13px] font-semibold text-[#5a1a1e] shadow-[0_8px_24px_rgba(0,0,0,0.35)]">

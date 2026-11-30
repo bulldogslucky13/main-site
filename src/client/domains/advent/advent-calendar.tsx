@@ -33,8 +33,8 @@ import { DACHSHUND_COSTUMES } from '~/client/domains/advent/types';
 import type { AdventSfx, DachshundCostume, DachshundTrick } from '~/client/domains/advent/types';
 import { DayList, DayListDialog } from '~/client/domains/advent/ui/day-list';
 import { CalendarFooter, CalendarHeader, PupHint, Toast } from '~/client/domains/advent/ui/overlays';
-import { PupControl, ReaderSheet } from '~/client/domains/advent/ui/reader-sheet';
-import type { SoundControl } from '~/client/domains/advent/ui/sound-toggle';
+import { PupAnnouncement, ReaderSheet } from '~/client/domains/advent/ui/reader-sheet';
+import { FloatingSoundToggle, SoundControl, SoundNudge } from '~/client/domains/advent/ui/sound-toggle';
 
 type GraphicsState = 'ready' | 'failed' | 'lost';
 
@@ -44,7 +44,7 @@ const CANVAS_LABEL =
 const FONT_HREF =
 	'https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;0,700;1,400&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&display=swap';
 
-/** Spoken after the "Pet the pup" button (or a tap) so screen-reader users hear what happened. */
+/** Spoken after a tap on the pup so screen-reader users hear what happened. */
 const TRICK_ANNOUNCEMENTS: Record<DachshundTrick, string> = {
 	bark: 'Woof! The pup barks hello.',
 	spin: 'The pup spins around.',
@@ -113,7 +113,7 @@ export function AdventCalendar() {
 	const [hintDismissed, setHintDismissed] = useState(() => loadHintDismissed());
 	const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
 	const [pupHintSeen, setPupHintSeen] = useState(loadPupHintSeen);
-	const [pupAnnouncement, setPupAnnouncement] = useState<PupControl['announcement']>(null);
+	const [pupAnnouncement, setPupAnnouncement] = useState<PupAnnouncement>(null);
 	const reducedMotion = usePrefersReducedMotion();
 	const audio = useAdventAudio();
 	const playSfx = audio.play;
@@ -349,18 +349,6 @@ export function AdventCalendar() {
 		() => (audio.available ? { on: audio.on, onToggle: audio.toggle } : null),
 		[audio.available, audio.on, audio.toggle],
 	);
-	const pupControl = useMemo<PupControl | null>(
-		() =>
-			graphics === 'ready'
-				? {
-						onPet: () => {
-							sceneRef.current?.petDog();
-						},
-						announcement: pupAnnouncement,
-				  }
-				: null,
-		[graphics, pupAnnouncement],
-	);
 	const isPupPointer = useCallback(
 		(event: PointerEvent) => sceneRef.current?.hitTestDog(event.clientX, event.clientY) ?? false,
 		[],
@@ -371,6 +359,8 @@ export function AdventCalendar() {
 	const previewLabel = previewLabelFor(overrides);
 	const showHint = !hintDismissed && graphics === 'ready';
 	const focusMode = sheetOpen || focused;
+	/** Mirrors ReaderSheet's own open condition. */
+	const readerOpen = sheetOpen && activeEntry !== null;
 
 	return (
 		<div className="fixed inset-0 overflow-hidden bg-[#071030] text-white">
@@ -387,10 +377,22 @@ export function AdventCalendar() {
 				hidden={focusMode}
 				previewLabel={previewLabel}
 				onShowList={() => setListOpen(true)}
-				sound={soundControl}
-				showSoundNudge={audio.nudge && graphics !== 'failed'}
-				onDismissSoundNudge={audio.dismissNudge}
+				soundSlot={soundControl !== null}
 			/>
+
+			{soundControl && !readerOpen ? (
+				// While the reader is open, the sheet's dialog renders this same toggle (see ReaderSheet).
+				<FloatingSoundToggle
+					sound={soundControl}
+					reducedMotion={reducedMotion}
+					className="z-30"
+					nudge={
+						audio.nudge && graphics !== 'failed' && !focusMode ? (
+							<SoundNudge onDismiss={audio.dismissNudge} />
+						) : null
+					}
+				/>
+			) : null}
 
 			{graphics === 'failed' ? (
 				<main
@@ -436,7 +438,7 @@ export function AdventCalendar() {
 				reducedMotion={reducedMotion}
 				onNavigate={(day) => openDay(day, { fromReader: true })}
 				onClose={closeSheet}
-				pup={pupControl}
+				pupAnnouncement={pupAnnouncement}
 				sound={soundControl}
 				isPupPointer={isPupPointer}
 			/>
