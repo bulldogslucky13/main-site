@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DACHSHUND_COSTUMES } from '~/client/domains/advent/types';
+import { DACHSHUND_COSTUMES, DACHSHUND_TRICKS } from '~/client/domains/advent/types';
+import type { DachshundTrick } from '~/client/domains/advent/types';
+import { dachshundTrickName } from './create-dachshund';
 import { createKennelStage } from './kennel-stage';
 import type { KennelStage, KennelStats } from './kennel-stage';
 
@@ -21,6 +23,7 @@ export function KennelGallery() {
 	const [showBounds, setShowBounds] = useState(false);
 	const [autoRotate, setAutoRotate] = useState(true);
 	const [stats, setStats] = useState<KennelStats | null>(null);
+	const [lastTrick, setLastTrick] = useState<{ trick: DachshundTrick; duration: number } | null>(null);
 
 	useEffect(() => {
 		const container = containerRef.current;
@@ -54,6 +57,11 @@ export function KennelGallery() {
 		setIndex((current) => (current + by + COUNT) % COUNT);
 	}, []);
 
+	const perform = useCallback((trick: DachshundTrick) => {
+		const duration = stageRef.current?.perform(trick) ?? 0;
+		setLastTrick({ trick, duration });
+	}, []);
+
 	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key === 'ArrowRight') step(1);
@@ -61,11 +69,14 @@ export function KennelGallery() {
 			else if (event.key === ' ') {
 				event.preventDefault();
 				stageRef.current?.celebrate();
+			} else {
+				const trick = DACHSHUND_TRICKS[Number(event.key) - 1];
+				if (trick && !event.metaKey && !event.ctrlKey && !event.altKey) perform(trick);
 			}
 		};
 		window.addEventListener('keydown', onKey);
 		return () => window.removeEventListener('keydown', onKey);
-	}, [step]);
+	}, [step, perform]);
 
 	const costume = DACHSHUND_COSTUMES[index] ?? DACHSHUND_COSTUMES[0];
 	const button =
@@ -77,7 +88,7 @@ export function KennelGallery() {
 				<div>
 					<h1 className="text-lg font-bold">Kennel</h1>
 					<p className="text-xs text-white/60">
-						Dachshund review. Drag to spin, tap or press space to celebrate, arrow keys to browse.
+						Dachshund review. Drag to spin, tap or press space to celebrate, 1-8 for tricks, arrow keys to browse.
 					</p>
 				</div>
 				<div className="flex flex-wrap gap-3 text-sm">
@@ -121,6 +132,30 @@ export function KennelGallery() {
 				>
 					Celebrate!
 				</button>
+				<div className="flex max-w-3xl flex-wrap justify-center gap-2" aria-label="Tricks">
+					{DACHSHUND_TRICKS.map((trick, i) => {
+						const plays = lineup ? trick : dachshundTrickName(costume, trick);
+						const alternate = plays !== trick.replace('-', ' ');
+						return (
+							<button
+								key={trick}
+								type="button"
+								title={alternate ? `${trick}: this pup plays "${plays}"` : trick}
+								onClick={() => perform(trick)}
+								className={`rounded-full px-3 py-1.5 text-sm font-semibold ${
+									lastTrick?.trick === trick ? 'bg-amber-400 text-slate-900' : 'bg-white/10 hover:bg-white/20'
+								}`}
+							>
+								<span className="mr-1 font-mono text-xs opacity-60">{i + 1}</span>
+								{label(trick)}
+								{alternate ? <span className="ml-1 text-xs italic opacity-70">({plays})</span> : null}
+							</button>
+						);
+					})}
+				</div>
+				<div className="h-4 font-mono text-xs text-white/50">
+					{lastTrick ? `${lastTrick.trick} · ${lastTrick.duration.toFixed(2)}s` : ''}
+				</div>
 				<div className="flex max-w-3xl flex-wrap justify-center gap-1">
 					{DACHSHUND_COSTUMES.map((id, i) => (
 						<button

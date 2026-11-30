@@ -177,6 +177,7 @@ export const jesseSprout: CostumeSpec = {
 	pose: 'sit',
 	coat: 'red',
 	tweaks: { headYaw: 0.35, headPitch: 0.12 },
+	tricks: { propsSide: 1 },
 	build(ctx) {
 		const { kit, rig } = ctx;
 		const bark = kit.color(0x6a4428, 0.9);
@@ -244,6 +245,8 @@ export const gentleReed: CostumeSpec = {
 	coat: 'dapple',
 	calm: true,
 	tweaks: { headPitch: 0.32, headYaw: 0.42 },
+	// nose to the reed: no full turns, and a shallower bow
+	tricks: { propsSide: 1, bowDepth: 0.6 },
 	build(ctx) {
 		const { kit, rig } = ctx;
 		const knit = texturedMaterial(

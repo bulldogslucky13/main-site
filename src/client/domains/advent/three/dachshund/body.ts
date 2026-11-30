@@ -304,9 +304,8 @@ export function buildDog(kit: Kit, coat: Coat, pose: PoseSpec, variation: DogVar
 			rearLegs.push(kit.ball(mats.coat, rearLegRoot, inRear(thigh), [0.05, 0.068, 0.085]));
 			if (pose.kind === 'curl' || !pose.haunch) return;
 			const paw = i === 0 ? pose.haunch.paw : mirror(pose.haunch.paw);
-			rearLegs.push(
-				kit.limb(mats.coat, rearLegRoot, inRear([thigh[0], thigh[1] - 0.03, thigh[2] + 0.03]), inRear(paw), legR * 0.95, 8),
-			);
+			const knee = inRear([thigh[0], thigh[1] - 0.03, thigh[2] + 0.03]);
+			rearLegs.push(kit.limb(mats.coat, rearLegRoot, knee, inRear(paw), legR * 0.95, 8));
 			rearLegs.push(
 				kit.ball(pawMat, rearLegRoot, inRear([paw[0], paw[1], paw[2] + 0.01]), [legR * 1.1, legR * 0.72, legR * 1.6]),
 			);

@@ -6,8 +6,11 @@
  *   - BEATS is in quarter notes (`1` = quarter, `0.5` = eighth, `1.5` = dotted quarter).
  *   - A trailing `~` ties the note into the next one (which must be the same pitch).
  * Chords: one group per melody bar, separated by `|`. A group of several symbols splits its bar evenly,
- *   e.g. `F C7` in 4/4 is two beats of F then two of C7.
+ *   e.g. `F C7` in 4/4 is two beats of F then two of C7. Give every symbol in a group a length to split it
+ *   unevenly, e.g. `G:1.5 D7:0.5 G:2` (lengths in beats, summing to the bar).
  *   Symbols: `C`, `Dm`, `G7`, `F#m`, `Bb`, `Cmaj7`, `Bdim`, `Dsus4`.
+ * Meter: any `N/D` signature. Simple meters pulse on each 1/D note; compound meters (6/8, 9/8, 12/8) pulse on the
+ *   dotted quarter. Bar lengths are always counted in quarter-note beats (6/8 = 3 beats).
  */
 
 export interface CarolPhrase {
@@ -22,7 +25,8 @@ export interface CarolScore {
 	origin: string;
 	tonic: string;
 	mode: 'major' | 'minor';
-	beatsPerBar: number;
+	/** Time signature, e.g. '3/4', '4/4', '6/8'. */
+	meter: string;
 	/** Quarter notes per minute. */
 	tempo: number;
 	/** Beats in the opening partial bar, 0 when the tune starts on a downbeat. The final bar completes it. */
@@ -65,6 +69,36 @@ export interface ParsedCarol {
 	phraseStarts: number[];
 	totalBeats: number;
 	tonicPc: number;
+}
+
+export interface MeterInfo {
+	/** Bar length in quarter-note beats. */
+	beatsPerBar: number;
+	/** Length of one felt pulse in quarter-note beats (1 in 3/4 and 4/4, 1.5 in 6/8). */
+	pulse: number;
+	/** Offsets within the bar (in beats) that carry metric stress. */
+	strongBeats: number[];
+}
+
+/** '6/8' -> 3 beats a bar, pulse of 1.5, stress on 0 and 1.5. Throws on a malformed signature. */
+export function meterInfo(meter: string): MeterInfo {
+	const match = /^(\d+)\/(1|2|4|8|16)$/.exec(meter);
+	if (!match) {
+		throw new Error(`Bad meter "${meter}"`);
+	}
+	const top = Number(match[1]);
+	const unit = 4 / Number(match[2]);
+	const compound = unit === 0.5 && top % 3 === 0 && top > 3;
+	const pulse = compound ? 1.5 : unit;
+	const beatsPerBar = top * unit;
+	const pulses = Math.round(beatsPerBar / pulse);
+	let strongBeats = [0];
+	if (pulses === 2) {
+		strongBeats = [0, pulse];
+	} else if (pulses >= 4 && pulses % 2 === 0) {
+		strongBeats = [0, beatsPerBar / 2];
+	}
+	return { beatsPerBar, pulse, strongBeats };
 }
 
 const LETTER_PC: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -173,21 +207,34 @@ export function parseCarol(score: CarolScore): ParsedCarol {
 			bars.push({ index: barIndex, phrase: phraseIndex, beat: barStart, length });
 
 			const symbols = (chordBars[barInPhrase] ?? '').split(/\s+/);
-			const share = length / symbols.length;
-			symbols.forEach((symbol, i) => {
-				const parsed = parseChordSymbol(symbol);
-				chords.push({ symbol, ...parsed, beat: barStart + share * i, beats: share, bar: barIndex });
-			});
+			const explicit = symbols.filter((symbol) => symbol.includes(':')).length;
+			if (explicit !== 0 && explicit !== symbols.length) {
+				throw new Error(`${score.id} bar ${barIndex + 1}: give every chord a length, or none`);
+			}
+			let chordBeat = barStart;
+			for (const entry of symbols) {
+				const [symbol = '', lengthText] = entry.split(':');
+				const beats = explicit ? Number(lengthText) : length / symbols.length;
+				if (!Number.isFinite(beats) || beats <= 0) {
+					throw new Error(`${score.id} bar ${barIndex + 1}: bad chord length in "${entry}"`);
+				}
+				chords.push({ symbol, ...parseChordSymbol(symbol), beat: chordBeat, beats, bar: barIndex });
+				chordBeat += beats;
+			}
+			if (Math.abs(chordBeat - beat) > EPSILON) {
+				throw new Error(`${score.id} bar ${barIndex + 1}: chords cover ${chordBeat - barStart} of ${length} beats`);
+			}
 		});
 	});
 
 	if (tiePending) {
 		throw new Error(`${score.id}: tune ends on an open tie`);
 	}
-	const expectedLast = score.pickup > 0 ? score.beatsPerBar - score.pickup : score.beatsPerBar;
+	const { beatsPerBar } = meterInfo(score.meter);
+	const expectedLast = score.pickup > 0 ? beatsPerBar - score.pickup : beatsPerBar;
 	bars.forEach((bar, i) => {
 		const isPickup = i === 0 && score.pickup > 0;
-		const expected = isPickup ? score.pickup : i === bars.length - 1 ? expectedLast : score.beatsPerBar;
+		const expected = isPickup ? score.pickup : i === bars.length - 1 ? expectedLast : beatsPerBar;
 		if (Math.abs(bar.length - expected) > EPSILON) {
 			throw new Error(`${score.id} bar ${i + 1}: has ${bar.length} beats, expected ${expected}`);
 		}
