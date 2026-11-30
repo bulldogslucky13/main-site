@@ -6,9 +6,16 @@ import { LoadStage, summarizeProgress, waitForFont } from '~/client/domains/adve
 import { AdventGlobalStyles, NIGHT_SKY } from '~/client/domains/advent/ui/advent-global-styles';
 import { LoadingScreen } from '~/client/domains/advent/ui/loading-screen';
 
+// Canonical host, as on the home page: the bare domain 308-redirects here, and some scrapers don't follow redirects.
+const PRODUCTION_URL = 'https://www.cameronbristol.xyz';
 const TITLE = 'Old Time Christmas — An Advent Calendar';
 const DESCRIPTION =
 	'Open a door each day from December 1 to 25: a festive 3D advent calendar with a daily devotional from Wildwood Community Church’s “Old Time Christmas: Old Testament Promises Kept”.';
+const SHARE_DESCRIPTION =
+	'A 25-day Advent devotional from Wildwood Community Church, with a cozy dachshund behind every door.';
+// Rendered from /advent/share-card (see src/client/domains/advent/share) — re-capture it when the scene changes.
+const SHARE_IMAGE_ALT =
+	'Old Time Christmas: Old Testament promises kept, a 25-day Advent devotional from Wildwood Community Church, beside a snowy 3D advent house with three dachshunds dressed as a shepherd, a pup in a blue scarf and a wise man.';
 
 /** How long the loading screen takes to fade (the longer, motion-allowed duration). */
 const FADE_MS = 650;
@@ -24,7 +31,19 @@ calendarCode?.catch(() => undefined);
 
 const subscribeNever = () => () => undefined;
 
-export default function AdventPage() {
+// Social scrapers require absolute URLs, and a preview deploy's assets don't exist on the
+// production domain yet — so previews have to advertise their own deployment URL instead.
+export function getStaticProps() {
+	const { VERCEL_ENV, VERCEL_URL } = process.env;
+	const baseUrl =
+		VERCEL_ENV && VERCEL_ENV !== 'production' && VERCEL_URL ? `https://${VERCEL_URL}` : PRODUCTION_URL;
+
+	return { props: { baseUrl } };
+}
+
+export default function AdventPage({ baseUrl }: { baseUrl: string }) {
+	const pageUrl = `${baseUrl}/advent`;
+	const ogImageUrl = `${baseUrl}/advent/og-image.jpg`;
 	// False in the server HTML and while hydrating, true once this page's code is running in the browser.
 	const hydrated = useSyncExternalStore(
 		subscribeNever,
@@ -90,10 +109,21 @@ export default function AdventPage() {
 				<meta name="description" content={DESCRIPTION} key="description" />
 				<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 				<meta name="theme-color" content={NIGHT_SKY} />
+
 				<meta property="og:type" content="website" />
+				<meta property="og:site_name" content="Cameron Bristol" />
+				<meta property="og:url" content={pageUrl} />
 				<meta property="og:title" content={TITLE} />
-				<meta property="og:description" content={DESCRIPTION} />
-				<meta name="twitter:card" content="summary" />
+				<meta property="og:description" content={SHARE_DESCRIPTION} />
+				<meta property="og:image" content={ogImageUrl} />
+				<meta property="og:image:width" content="1200" />
+				<meta property="og:image:height" content="630" />
+				<meta property="og:image:alt" content={SHARE_IMAGE_ALT} />
+
+				<meta name="twitter:card" content="summary_large_image" />
+				<meta name="twitter:title" content={TITLE} />
+				<meta name="twitter:description" content={SHARE_DESCRIPTION} />
+				<meta name="twitter:image" content={ogImageUrl} />
 			</Head>
 			{Calendar ? <Calendar onStage={complete} onReady={handleReady} /> : null}
 			{loaderGone ? null : (
