@@ -1,7 +1,6 @@
 import { DEVOTIONAL_BODIES } from '~/client/domains/advent/content/devotional-bodies';
+import { planDayUrl } from '~/client/domains/advent/content/plan';
 import { DACHSHUND_COSTUMES, type AdventDay } from '~/client/domains/advent/types';
-
-const PLAN_URL = 'https://www.bible.com/reading-plans/79195-old-time-christmas-old-testament-promises-kept/day';
 
 type DayDraft = Pick<AdventDay, 'title' | 'theme' | 'references' | 'teaser'>;
 
@@ -185,7 +184,7 @@ export const ADVENT_DAYS: AdventDay[] = DRAFTS.map((draft, index) => {
 	if (!costume) {
 		throw new Error(`Missing dachshund costume for advent day ${day}`);
 	}
-	return { day, ...draft, planUrl: `${PLAN_URL}/${day}`, costume, body: DEVOTIONAL_BODIES[day] };
+	return { day, ...draft, planUrl: planDayUrl(day), costume, body: DEVOTIONAL_BODIES[day] };
 });
 
 export function getAdventDay(day: number): AdventDay | undefined {

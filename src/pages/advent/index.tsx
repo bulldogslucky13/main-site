@@ -1,10 +1,10 @@
 import Head from 'next/head';
-import { ComponentType, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { ComponentType, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { AdventCalendarProps } from '~/client/domains/advent/advent-calendar';
 import { DISPLAY_FONT_FAMILY } from '~/client/domains/advent/fonts';
 import { LoadStage, summarizeProgress, waitForFont } from '~/client/domains/advent/lib/load-progress';
 import { AdventGlobalStyles, NIGHT_SKY } from '~/client/domains/advent/ui/advent-global-styles';
-import { LoadingScreen } from '~/client/domains/advent/ui/loading-screen';
+import { LoadFailure, LoadingScreen } from '~/client/domains/advent/ui/loading-screen';
 
 // Canonical host, as on the home page: the bare domain 308-redirects here, and some scrapers don't follow redirects.
 const PRODUCTION_URL = 'https://www.cameronbristol.xyz';
@@ -21,13 +21,31 @@ const SHARE_IMAGE_ALT =
 const FADE_MS = 650;
 /** Never hold the scene back more than this waiting for the numeral font. */
 const FONT_TIMEOUT_MS = 2500;
+/** After this many failed downloads (the first try plus two retries), also offer a full reload. */
+const FAILURES_BEFORE_RELOAD = 3;
+
+type CalendarComponent = ComponentType<AdventCalendarProps>;
 
 // three.js needs the browser, so the calendar code is fetched client-side while the server-rendered loading screen
-// is up. Start the download as soon as this page's code runs (before hydration), not after the first render.
-const loadCalendar = () => import('~/client/domains/advent/advent-calendar').then((module) => module.AdventCalendar);
-const calendarCode = typeof window === 'undefined' ? null : loadCalendar();
-// Failures are reported where the result is used (below); this only keeps an early failure from going unhandled.
-calendarCode?.catch(() => undefined);
+// is up. The download is shared while in flight, but a failed one is never kept: the next request (Try again, or
+// coming back to the page later) starts a fresh download.
+let calendarCode: Promise<CalendarComponent> | null = null;
+function requestCalendarCode(): Promise<CalendarComponent> {
+	if (!calendarCode) {
+		const download = import('~/client/domains/advent/advent-calendar').then((module) => module.AdventCalendar);
+		calendarCode = download;
+		download.catch(() => {
+			if (calendarCode === download) {
+				calendarCode = null;
+			}
+		});
+	}
+	return calendarCode;
+}
+// Start the download as soon as this page's code runs (before hydration), not after the first render.
+if (typeof window !== 'undefined') {
+	requestCalendarCode();
+}
 
 const subscribeNever = () => () => undefined;
 
@@ -51,9 +69,14 @@ export default function AdventPage({ baseUrl }: { baseUrl: string }) {
 		() => false,
 	);
 	const [done, setDone] = useState<ReadonlySet<LoadStage>>(() => new Set(['shell']));
-	const [Calendar, setCalendar] = useState<ComponentType<AdventCalendarProps> | null>(null);
+	const [Calendar, setCalendar] = useState<CalendarComponent | null>(null);
 	const [ready, setReady] = useState(false);
 	const [loaderGone, setLoaderGone] = useState(false);
+	/** Bumped by "Try again" to request the calendar code once more. */
+	const [attempt, setAttempt] = useState(0);
+	const [failures, setFailures] = useState(0);
+	const [retrying, setRetrying] = useState(false);
+	const retryingRef = useRef(false);
 
 	// Stages only ever get added, so progress never goes backwards (even if effects run twice in development).
 	const complete = useCallback((stage: LoadStage) => {
@@ -61,20 +84,35 @@ export default function AdventPage({ baseUrl }: { baseUrl: string }) {
 	}, []);
 
 	useEffect(() => {
+		// `live` drops a late result after unmount (or after a newer attempt took over).
 		let live = true;
-		performance.mark('advent:hydrate');
-		(calendarCode ?? loadCalendar()).then(
+		requestCalendarCode().then(
 			(component) => {
 				performance.mark('advent:code');
+				retryingRef.current = false;
 				if (live) {
+					setRetrying(false);
 					complete('code');
 					setCalendar(() => component);
 				}
 			},
 			(error: unknown) => {
-				console.error('Advent calendar: could not load the calendar code.', error);
+				retryingRef.current = false;
+				if (live) {
+					console.error('Advent calendar: could not load the calendar code.', error);
+					setRetrying(false);
+					setFailures((count) => count + 1);
+				}
 			},
 		);
+		return () => {
+			live = false;
+		};
+	}, [attempt, complete]);
+
+	useEffect(() => {
+		let live = true;
+		performance.mark('advent:hydrate');
 		waitForFont(`700 64px ${DISPLAY_FONT_FAMILY}`, FONT_TIMEOUT_MS).then(() => {
 			if (live) {
 				complete('fonts');
@@ -84,6 +122,17 @@ export default function AdventPage({ baseUrl }: { baseUrl: string }) {
 			live = false;
 		};
 	}, [complete]);
+
+	const retry = useCallback(() => {
+		// Ignore repeat clicks while a retry is in flight.
+		if (retryingRef.current) {
+			return;
+		}
+		retryingRef.current = true;
+		setRetrying(true);
+		setAttempt((count) => count + 1);
+	}, []);
+	const reload = useCallback(() => window.location.reload(), []);
 
 	const handleReady = useCallback(() => {
 		setReady(true);
@@ -96,6 +145,14 @@ export default function AdventPage({ baseUrl }: { baseUrl: string }) {
 		const timer = window.setTimeout(() => setLoaderGone(true), FADE_MS);
 		return () => window.clearTimeout(timer);
 	}, [ready]);
+
+	const failure = useMemo<LoadFailure | null>(
+		() =>
+			failures > 0 && !Calendar
+				? { retrying, offerReload: failures >= FAILURES_BEFORE_RELOAD, onRetry: retry, onReload: reload }
+				: null,
+		[Calendar, failures, retrying, retry, reload],
+	);
 
 	const progress = useMemo(
 		() => summarizeProgress(hydrated ? new Set(done).add('hydrate') : done),
@@ -127,7 +184,12 @@ export default function AdventPage({ baseUrl }: { baseUrl: string }) {
 			</Head>
 			{Calendar ? <Calendar onStage={complete} onReady={handleReady} /> : null}
 			{loaderGone ? null : (
-				<LoadingScreen percent={ready ? 100 : progress.percent} label={progress.label} done={ready} />
+				<LoadingScreen
+					percent={ready ? 100 : progress.percent}
+					label={progress.label}
+					done={ready}
+					failure={failure}
+				/>
 			)}
 			<AdventGlobalStyles />
 		</>
