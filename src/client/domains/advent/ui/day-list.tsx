@@ -98,9 +98,11 @@ export function DayList({ days, season, opened, onSelect, tone = 'light' }: DayL
 interface DayListDialogProps extends DayListProps {
 	open: boolean;
 	onOpenChange(open: boolean): void;
+	/** Reopen the welcome card from a quiet link in the panel's footer. */
+	onAbout?(): void;
 }
 
-export function DayListDialog({ open, onOpenChange, ...listProps }: DayListDialogProps) {
+export function DayListDialog({ open, onOpenChange, onAbout, ...listProps }: DayListDialogProps) {
 	return (
 		<Root open={open} onOpenChange={onOpenChange}>
 			<Portal>
@@ -130,10 +132,25 @@ export function DayListDialog({ open, onOpenChange, ...listProps }: DayListDialo
 					</div>
 					<div
 						className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4"
-						style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 20px)' }}
+						style={{ paddingBottom: onAbout ? 16 : 'calc(env(safe-area-inset-bottom, 0px) + 20px)' }}
 					>
 						<DayList {...listProps} />
 					</div>
+					{onAbout ? (
+						<div
+							className="flex shrink-0 justify-center border-t border-[#e3cfa4] px-4 pt-1"
+							style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 6px)' }}
+						>
+							<button
+								type="button"
+								onClick={onAbout}
+								className="flex min-h-[44px] items-center gap-2 rounded-full px-4 text-[14px] font-semibold text-[#6b5848] transition hover:bg-[#efe3cb] hover:text-[#5a1a1e] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#b8862f]"
+							>
+								<StarGlyph className="h-3.5 w-3.5 text-[#c9963c]" />
+								About this calendar
+							</button>
+						</div>
+					) : null}
 				</Content>
 			</Portal>
 		</Root>

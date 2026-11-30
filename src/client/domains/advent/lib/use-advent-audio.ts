@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createAdventAudio } from '~/client/domains/advent/audio/create-advent-audio';
-import {
-	loadSoundNudgeDismissed,
-	loadSoundOn,
-	saveSoundNudgeDismissed,
-	saveSoundOn,
-} from '~/client/domains/advent/lib/opened-storage';
+import { loadSoundOn, saveSoundOn } from '~/client/domains/advent/lib/opened-storage';
 import type { AdventAudio, AdventSfx } from '~/client/domains/advent/types';
 
 /** Marks the sound toggle(s) so the re-arm listener leaves those clicks to the toggle itself. */
@@ -17,10 +12,9 @@ export interface AdventSound {
 	/** The visitor's choice (a remembered "on" is armed until their first interaction of the visit). */
 	on: boolean;
 	toggle(): void;
+	/** Turn sound on (never off). Call it straight from a click handler: browsers only start audio inside a gesture. */
+	turnOn(): void;
 	play(sfx: AdventSfx, day?: number): void;
-	/** Show the one-time "Turn on sound for carols" nudge. */
-	nudge: boolean;
-	dismissNudge(): void;
 }
 
 function hasWebAudio(): boolean {
@@ -112,7 +106,6 @@ export function useAdventAudio(): AdventSound {
 	useLayoutEffect(() => {
 		onRef.current = on;
 	}, [on]);
-	const [nudgeDismissed, setNudgeDismissed] = useState(loadSoundNudgeDismissed);
 
 	const fail = useCallback((error: unknown) => {
 		console.warn('Advent calendar: audio is unavailable, carrying on silently.', error);
@@ -214,19 +207,25 @@ export function useAdventAudio(): AdventSound {
 		return remove;
 	}, [on, available, apply]);
 
-	const dismissNudge = useCallback(() => {
-		setNudgeDismissed(true);
-		saveSoundNudgeDismissed();
-	}, []);
+	const setChoice = useCallback(
+		(next: boolean) => {
+			onRef.current = next;
+			setOn(next);
+			saveSoundOn(next);
+			apply(next);
+		},
+		[apply],
+	);
 
-	const toggle = useCallback(() => {
-		const next = !onRef.current;
-		onRef.current = next;
-		setOn(next);
-		saveSoundOn(next);
-		dismissNudge();
-		apply(next);
-	}, [apply, dismissNudge]);
+	const toggle = useCallback(() => setChoice(!onRef.current), [setChoice]);
+
+	const turnOn = useCallback(() => {
+		// Already playing (e.g. a remembered "on" was re-armed by this same tap): nothing to do.
+		if (onRef.current && liveRef.current) {
+			return;
+		}
+		setChoice(true);
+	}, [setChoice]);
 
 	const play = useCallback((sfx: AdventSfx, day?: number) => {
 		if (liveRef.current && audioRef.current) {
@@ -239,8 +238,7 @@ export function useAdventAudio(): AdventSound {
 		available,
 		on,
 		toggle,
+		turnOn,
 		play,
-		nudge: available && !on && !nudgeDismissed,
-		dismissNudge,
 	};
 }

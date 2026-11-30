@@ -57,7 +57,6 @@ export function saveHintDismissed(): void {
 }
 
 const SOUND_KEY = 'advent:sound';
-const SOUND_NUDGE_KEY = 'advent:sound-nudge-dismissed';
 const PUP_HINT_KEY = 'advent:pup-hint-seen';
 
 /** The visitor's remembered sound choice. Off unless they turned it on before. */
@@ -69,12 +68,15 @@ export function saveSoundOn(on: boolean): void {
 	safeSet(SOUND_KEY, on ? 'on' : 'off');
 }
 
-export function loadSoundNudgeDismissed(): boolean {
-	return safeGet(SOUND_NUDGE_KEY) === '1';
+const WELCOME_KEY = 'advent:welcome-seen';
+
+/** The first-visit welcome card was dismissed. Without storage it reads false, so the card shows once per page load. */
+export function loadWelcomeSeen(): boolean {
+	return safeGet(WELCOME_KEY) === '1';
 }
 
-export function saveSoundNudgeDismissed(): void {
-	safeSet(SOUND_NUDGE_KEY, '1');
+export function saveWelcomeSeen(): void {
+	safeSet(WELCOME_KEY, '1');
 }
 
 export function loadPupHintSeen(): boolean {

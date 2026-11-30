@@ -4,9 +4,11 @@ import {
 	loadHintDismissed,
 	loadOpenedDays,
 	loadPupHintSeen,
+	loadWelcomeSeen,
 	saveHintDismissed,
 	saveOpenedDays,
 	savePupHintSeen,
+	saveWelcomeSeen,
 } from '~/client/domains/advent/lib/opened-storage';
 import type { SceneStage } from '~/client/domains/advent/lib/load-progress';
 import {
@@ -40,13 +42,21 @@ import type { AdventSfx, DachshundCostume, DachshundTrick } from '~/client/domai
 import { DayList, DayListDialog } from '~/client/domains/advent/ui/day-list';
 import { CalendarFooter, CalendarHeader, PupHint, Toast } from '~/client/domains/advent/ui/overlays';
 import { PupAnnouncement, ReaderSheet } from '~/client/domains/advent/ui/reader-sheet';
-import { FloatingSoundToggle, SoundControl, SoundNudge } from '~/client/domains/advent/ui/sound-toggle';
+import { FloatingSoundToggle, SoundControl } from '~/client/domains/advent/ui/sound-toggle';
+import { WelcomeCard } from '~/client/domains/advent/ui/welcome-card';
 
 type GraphicsState = 'ready' | 'failed' | 'lost';
 
 const CANVAS_LABEL =
 	'An animated wooden advent house in the snow with 25 numbered doors. Use the All days button to open a door with a keyboard or screen reader.';
 
+/** Welcome card: 'pending' waits for the loading screen to finish, then shows; 'open' was asked for (About). */
+type WelcomeState = 'pending' | 'open' | 'closed';
+
+/** `?welcome=1` shows the welcome card even after it has been dismissed (for testing). */
+function welcomeForced(search: string): boolean {
+	return new URLSearchParams(search).get('welcome') === '1';
+}
 
 /** Spoken after a tap on the pup so screen-reader users hear what happened. */
 const TRICK_ANNOUNCEMENTS: Record<DachshundTrick, string> = {
@@ -94,9 +104,11 @@ export interface AdventCalendarProps {
 	onStage?(stage: SceneStage): void;
 	/** The first frame is on screen, or the calendar fell back to the day list. */
 	onReady?(): void;
+	/** The loading screen has finished fading out: first-visit extras (the welcome card) may appear. */
+	revealed?: boolean;
 }
 
-export function AdventCalendar({ onStage, onReady }: AdventCalendarProps) {
+export function AdventCalendar({ onStage, onReady, revealed = false }: AdventCalendarProps) {
 	const overrides = useMemo(() => parseOverrides(window.location.search), []);
 	const [now, setNow] = useState(() => overrides.date ?? new Date());
 	const season = useMemo(() => getSeasonState(now, overrides), [now, overrides]);
@@ -111,6 +123,10 @@ export function AdventCalendar({ onStage, onReady }: AdventCalendarProps) {
 	const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
 	const [pupHintSeen, setPupHintSeen] = useState(loadPupHintSeen);
 	const [pupAnnouncement, setPupAnnouncement] = useState<PupAnnouncement>(null);
+	// This component only renders in the browser (the page imports it after hydration), so storage is readable here.
+	const [welcome, setWelcome] = useState<WelcomeState>(() =>
+		welcomeForced(window.location.search) || !loadWelcomeSeen() ? 'pending' : 'closed',
+	);
 	const reducedMotion = usePrefersReducedMotion();
 	const audio = useAdventAudio();
 	const playSfx = audio.play;
@@ -133,6 +149,8 @@ export function AdventCalendar({ onStage, onReady }: AdventCalendarProps) {
 	const sheetTimerRef = useRef<number>(0);
 	const toastTimerRef = useRef<number>(0);
 	const firstSyncRef = useRef(true);
+	/** The welcome card is up (read by the scene's tap callback). */
+	const welcomeOpenRef = useRef(false);
 	// Latest state for scene callbacks, which are created once.
 	const latest = useRef({ season, opened, sheetOpen, reducedMotion });
 	const loadRef = useRef({ onStage, onReady });
@@ -202,6 +220,10 @@ export function AdventCalendar({ onStage, onReady }: AdventCalendarProps) {
 
 	const handleDoorTap = useCallback(
 		(day: number) => {
+			// The welcome card is modal: the canvas keeps `pointer-events: auto`, so ignore taps that reach it.
+			if (welcomeOpenRef.current) {
+				return;
+			}
 			if (!isDayUnlocked(latest.current.season, day)) {
 				sceneRef.current?.rattle(day);
 				showToast(`Opens ${formatDecemberDay(day)}`);
@@ -384,6 +406,34 @@ export function AdventCalendar({ onStage, onReady }: AdventCalendarProps) {
 		}
 	}, [markPupHintSeen]);
 
+	/** First visit: shown once the loading screen has gone and the scene is drawing. Always when asked for (About). */
+	const welcomePending = welcome === 'pending' && graphics === 'ready';
+	const welcomeOpen = welcome === 'open' || (welcomePending && revealed);
+	useLayoutEffect(() => {
+		welcomeOpenRef.current = welcomeOpen;
+	});
+
+	const turnSoundOn = audio.turnOn;
+	const beginFromWelcome = useCallback(
+		(withCarols: boolean) => {
+			// Synchronous, still inside the click, so the browser lets the audio start.
+			if (withCarols) {
+				turnSoundOn();
+			}
+			setWelcome('closed');
+			saveWelcomeSeen();
+		},
+		[turnSoundOn],
+	);
+	const showAbout = useCallback(() => {
+		setListOpen(false);
+		setWelcome('open');
+	}, []);
+	const welcomeReturnFocus = useCallback(
+		() => headerRef.current?.querySelector<HTMLElement>('button') ?? null,
+		[],
+	);
+
 	const soundControl = useMemo<SoundControl | null>(
 		() => (audio.available ? { on: audio.on, onToggle: audio.toggle } : null),
 		[audio.available, audio.on, audio.toggle],
@@ -420,11 +470,6 @@ export function AdventCalendar({ onStage, onReady }: AdventCalendarProps) {
 					sound={soundControl}
 					reducedMotion={reducedMotion}
 					className="z-30"
-					nudge={
-						audio.nudge && graphics !== 'failed' && !focusMode ? (
-							<SoundNudge onDismiss={audio.dismissNudge} />
-						) : null
-					}
 				/>
 			) : null}
 
@@ -439,7 +484,14 @@ export function AdventCalendar({ onStage, onReady }: AdventCalendarProps) {
 					<DayList days={ADVENT_DAYS} season={season} opened={opened} onSelect={(day) => openDay(day)} tone="dark" />
 				</main>
 			) : (
-				<CalendarFooter ref={footerRef} season={season} showHint={showHint} hidden={focusMode} />
+				// Held back (but still laid out, so the scene's framing doesn't shift) until the welcome card has gone.
+				// It also stays hidden under the fading loading screen when the card is about to appear.
+				<CalendarFooter
+					ref={footerRef}
+					season={season}
+					showHint={showHint}
+					hidden={focusMode || welcomeOpen || welcomePending}
+				/>
 			)}
 
 			{graphics === 'lost' ? (
@@ -490,8 +542,17 @@ export function AdventCalendar({ onStage, onReady }: AdventCalendarProps) {
 					setListOpen(false);
 					openDay(day);
 				}}
+				onAbout={showAbout}
 			/>
 
+			<WelcomeCard
+				open={welcomeOpen}
+				season={season}
+				soundAvailable={audio.available}
+				reducedMotion={reducedMotion}
+				onBegin={beginFromWelcome}
+				returnFocus={welcomeReturnFocus}
+			/>
 		</div>
 	);
 }
