@@ -134,6 +134,10 @@ export function createDogManager(getCostume: (day: number) => DachshundCostume):
 		if (giftBoxes.instanceColor) {
 			giftBoxes.instanceColor.needsUpdate = true;
 		}
+		// three caches an InstancedMesh's bounds the first time it is frustum-culled (here: with no gifts yet) and never
+		// refreshes them, so recompute after every change or gifts in visible cubbies can be culled.
+		giftBoxes.computeBoundingSphere();
+		giftRibbons.computeBoundingSphere();
 	};
 
 	const evictIfNeeded = (keep: number) => {
