@@ -182,7 +182,7 @@ export default function AdventPage({ baseUrl }: { baseUrl: string }) {
 				<meta name="twitter:description" content={SHARE_DESCRIPTION} />
 				<meta name="twitter:image" content={ogImageUrl} />
 			</Head>
-			{Calendar ? <Calendar onStage={complete} onReady={handleReady} /> : null}
+			{Calendar ? <Calendar onStage={complete} onReady={handleReady} revealed={loaderGone} /> : null}
 			{loaderGone ? null : (
 				<LoadingScreen
 					percent={ready ? 100 : progress.percent}

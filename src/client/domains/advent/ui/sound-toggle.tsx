@@ -1,5 +1,4 @@
 import { motion } from 'framer-motion';
-import type { ReactNode } from 'react';
 import { SOUND_TOGGLE_ATTRIBUTE } from '~/client/domains/advent/lib/use-advent-audio';
 
 export interface SoundControl {
@@ -60,13 +59,11 @@ export function FloatingSoundToggle({
 	reducedMotion,
 	avoidRight = 0,
 	className = '',
-	nudge = null,
 }: {
 	sound: SoundControl;
 	reducedMotion: boolean;
 	avoidRight?: number;
 	className?: string;
-	nudge?: ReactNode;
 }) {
 	return (
 		<div
@@ -76,33 +73,7 @@ export function FloatingSoundToggle({
 				right: avoidRight > 0 ? avoidRight + 16 : undefined,
 			}}
 		>
-			<div className="relative">
-				<SoundToggle sound={sound} reducedMotion={reducedMotion} />
-				{nudge}
-			</div>
-		</div>
-	);
-}
-
-/** One-time speech bubble under the sound toggle. */
-export function SoundNudge({ onDismiss }: { onDismiss(): void }) {
-	return (
-		<div className="advent-fade-in pointer-events-auto absolute right-0 top-full mt-2.5 flex items-center gap-1 whitespace-nowrap rounded-full bg-[#fbf6ec] py-1 pl-3.5 pr-1 text-[13px] font-semibold text-[#5a1a1e] shadow-[0_8px_24px_rgba(0,0,0,0.35)]">
-			<span
-				className="absolute -top-1.5 right-4 h-3 w-3 rotate-45 rounded-[2px] bg-[#fbf6ec]"
-				aria-hidden="true"
-			/>
-			<span className="relative">Turn on sound for carols</span>
-			<button
-				type="button"
-				onClick={onDismiss}
-				aria-label="Dismiss sound tip"
-				className="relative flex h-8 w-8 items-center justify-center rounded-full text-[#8a6a4a] transition hover:bg-[#efe3cb] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#b8862f]"
-			>
-				<svg viewBox="0 0 24 24" className="h-3.5 w-3.5" aria-hidden="true">
-					<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
-				</svg>
-			</button>
+			<SoundToggle sound={sound} reducedMotion={reducedMotion} />
 		</div>
 	);
 }
