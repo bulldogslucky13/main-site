@@ -54,7 +54,7 @@ function NavButton({
 			type="button"
 			onClick={() => onNavigate(day)}
 			aria-label={label}
-			className={`flex min-h-[52px] flex-1 items-center gap-2 rounded-2xl border border-[#e3cfa4] bg-white/60 px-4 text-[15px] font-semibold text-[#5a1a1e] transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b8862f] ${
+			className={`flex min-h-[52px] flex-1 items-center gap-2 rounded-2xl border border-[#e3cfa4] bg-white/60 px-4 text-[15px] font-semibold text-[#5a1a1e] transition hover:bg-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#b8862f] ${
 				direction === 'next' ? 'justify-end text-right' : ''
 			}`}
 		>
@@ -141,7 +141,7 @@ export function ReaderSheet({
 						>
 							<motion.div
 								key="advent-reader"
-								className={`fixed z-50 flex flex-col overflow-hidden bg-[#fbf6ec] text-[#2a1d16] shadow-[0_-12px_50px_rgba(0,0,0,0.45)] focus:outline-none ${
+								className={`fixed z-50 flex flex-col overflow-hidden bg-[#fbf6ec] text-[#2a1d16] shadow-[0_-12px_50px_rgba(0,0,0,0.45)] focus:outline-hidden ${
 									isBottom
 										? 'inset-x-0 bottom-0 mx-auto max-w-2xl rounded-t-[28px]'
 										: 'bottom-0 right-0 top-0 rounded-l-[28px]'
@@ -195,7 +195,7 @@ export function ReaderSheet({
 										<h2
 											ref={titleRef}
 											tabIndex={-1}
-											className="advent-display mt-1 pr-10 text-[26px] font-semibold leading-[1.12] text-[#2a1d16] focus:outline-none sm:text-[32px]"
+											className="advent-display mt-1 pr-10 text-[26px] font-semibold leading-[1.12] text-[#2a1d16] focus:outline-hidden sm:text-[32px]"
 										>
 											{day.title}
 										</h2>
@@ -213,7 +213,7 @@ export function ReaderSheet({
 												<button
 													type="button"
 													onClick={pup.onPet}
-													className="flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#e3cfa4] bg-white/60 px-3.5 text-[14px] font-semibold text-[#5a1a1e] transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b8862f]"
+													className="flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#e3cfa4] bg-white/60 px-3.5 text-[14px] font-semibold text-[#5a1a1e] transition hover:bg-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#b8862f]"
 												>
 													<PawGlyph className="h-4 w-4 text-[#a3212a]" />
 													Pet the pup
@@ -231,7 +231,7 @@ export function ReaderSheet({
 										<button
 											type="button"
 											aria-label="Close devotional"
-											className="absolute right-3 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-[#efe3cb] text-[#5a1a1e] transition hover:bg-[#e6d5b4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b8862f]"
+											className="absolute right-3 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-[#efe3cb] text-[#5a1a1e] transition hover:bg-[#e6d5b4] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#b8862f]"
 										>
 											<svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
 												<path
@@ -264,7 +264,6 @@ export function ReaderSheet({
 									<div className="advent-reading text-[18px] leading-[1.75] text-[#2a1d16]">
 										{day.body && day.body.length > 0 ? (
 											day.body.map((paragraph, index) => (
-												// eslint-disable-next-line react/no-array-index-key
 												<p key={index} className="mb-4 last:mb-0">
 													{paragraph}
 												</p>
@@ -278,7 +277,7 @@ export function ReaderSheet({
 										href={day.planUrl}
 										target="_blank"
 										rel="noopener noreferrer"
-										className="mt-7 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full bg-[#a3212a] px-6 text-center text-[16px] font-semibold text-[#fff6e3] shadow-[0_6px_18px_rgba(163,33,42,0.35)] ring-2 ring-[#e0b45a] ring-offset-2 ring-offset-[#fbf6ec] transition hover:bg-[#8e1b24] focus:outline-none focus-visible:ring-4"
+										className="mt-7 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full bg-[#a3212a] px-6 text-center text-[16px] font-semibold text-[#fff6e3] shadow-[0_6px_18px_rgba(163,33,42,0.35)] ring-2 ring-[#e0b45a] ring-offset-2 ring-offset-[#fbf6ec] transition hover:bg-[#8e1b24] focus:outline-hidden focus-visible:ring-4"
 									>
 										Read today&rsquo;s devotional on the Bible App
 										<span className="sr-only"> (opens bible.com in a new tab)</span>

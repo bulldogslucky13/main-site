@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { usePassage } from '~/client/domains/advent/lib/use-passage';
 import type { PassageResult } from '~/client/domains/advent/types';
 
@@ -17,7 +17,7 @@ function ReferenceLinks({ passages }: { passages: { reference: string; url: stri
 						href={passage.url}
 						target="_blank"
 						rel="noopener noreferrer"
-						className="inline-flex min-h-[44px] items-center rounded-full border border-[#d9b36a] bg-white/70 px-4 text-[15px] font-semibold text-[#7d1820] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b8862f]"
+						className="inline-flex min-h-[44px] items-center rounded-full border border-[#d9b36a] bg-white/70 px-4 text-[15px] font-semibold text-[#7d1820] underline-offset-2 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#b8862f]"
 					>
 						{passage.reference}
 						<span className="sr-only"> (opens on esv.org)</span>
@@ -51,7 +51,6 @@ function PassageParagraph({ paragraph }: { paragraph: string }) {
 		<>
 			{parseVerses(paragraph).map((piece, index) => (
 				// Pieces are derived from a static string; order is stable.
-				// eslint-disable-next-line react/no-array-index-key
 				<span key={index}>
 					{piece.verse ? (
 						<sup className="mr-[0.3em] select-none align-baseline text-[0.62em] font-semibold tabular-nums text-[#a3212a]/70 [vertical-align:0.55em]">
@@ -84,9 +83,8 @@ function PassageText({ passage }: { passage: PassageResult }) {
 		<>
 			{passage.paragraphs.map((paragraph, index) => (
 				// Paragraph order is stable for a given passage.
-				// eslint-disable-next-line react/no-array-index-key
 				<p key={index} className="mb-3 last:mb-0">
-					{paragraph}
+					<PassageParagraph paragraph={paragraph} />
 				</p>
 			))}
 		</>
@@ -96,7 +94,12 @@ function PassageText({ passage }: { passage: PassageResult }) {
 export function PassageSection({ day, references }: { day: number; references: string[] }) {
 	const state = usePassage(day);
 	const [expanded, setExpanded] = useState(false);
-	useEffect(() => setExpanded(false), [day]);
+	// Collapse again whenever the day changes (adjusting state during render, not in an effect).
+	const [expandedFor, setExpandedFor] = useState(day);
+	if (expandedFor !== day) {
+		setExpandedFor(day);
+		setExpanded(false);
+	}
 
 	const fallbackPassages = references.map((reference) => ({ reference, url: fallbackUrl(reference) }));
 
@@ -173,7 +176,7 @@ export function PassageSection({ day, references }: { day: number; references: s
 					aria-expanded={expanded}
 					aria-controls={regionId}
 					onClick={() => setExpanded((value) => !value)}
-					className="mt-3 inline-flex min-h-[44px] items-center rounded-full px-1 text-[15px] font-semibold text-[#7d1820] underline underline-offset-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b8862f]"
+					className="mt-3 inline-flex min-h-[44px] items-center rounded-full px-1 text-[15px] font-semibold text-[#7d1820] underline underline-offset-4 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#b8862f]"
 				>
 					{expanded ? 'Show less' : 'Read full passage'}
 				</button>

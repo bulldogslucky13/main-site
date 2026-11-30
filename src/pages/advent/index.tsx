@@ -46,6 +46,11 @@ export default function AdventPage() {
 				body {
 					-webkit-tap-highlight-color: transparent;
 				}
+				/* Tailwind 4's preflight no longer gives buttons a pointer cursor; keep the calendar's. */
+				button:not(:disabled),
+				[role='button']:not(:disabled) {
+					cursor: pointer;
+				}
 			`}</style>
 		</>
 	);

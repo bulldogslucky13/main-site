@@ -167,7 +167,6 @@ export function createDogManager(getCostume: (day: number) => DachshundCostume):
 			instance = createDachshund(getCostume(day));
 		} catch (error) {
 			failed.add(day);
-			// eslint-disable-next-line no-console
 			console.error(`Could not create the dachshund for day ${day}`, error);
 			return null;
 		}

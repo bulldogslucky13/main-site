@@ -1,5 +1,5 @@
 import Head from 'next/head';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ADVENT_DAYS } from '~/client/domains/advent/content/days';
 import {
 	loadHintDismissed,
@@ -130,7 +130,9 @@ export function AdventCalendar() {
 	const firstSyncRef = useRef(true);
 	// Latest state for scene callbacks, which are created once.
 	const latest = useRef({ season, opened, sheetOpen });
-	latest.current = { season, opened, sheetOpen };
+	useLayoutEffect(() => {
+		latest.current = { season, opened, sheetOpen };
+	});
 
 	// Re-evaluate the unlock state at local midnight (not when a date is being simulated).
 	useEffect(() => {
@@ -141,9 +143,12 @@ export function AdventCalendar() {
 		return () => window.clearTimeout(timer);
 	}, [now, overrides.date]);
 
-	useEffect(() => {
+	// Reload the opened doors when the season rolls over (adjusting state during render, not in an effect).
+	const [openedYear, setOpenedYear] = useState(season.seasonYear);
+	if (openedYear !== season.seasonYear) {
+		setOpenedYear(season.seasonYear);
 		setOpened(loadOpenedDays(season.seasonYear));
-	}, [season.seasonYear]);
+	}
 
 	const showToast = useCallback((message: string) => {
 		window.clearTimeout(toastTimerRef.current);
@@ -200,7 +205,6 @@ export function AdventCalendar() {
 		[openDay, showToast],
 	);
 	const tapRef = useRef(handleDoorTap);
-	tapRef.current = handleDoorTap;
 
 	const markPupHintSeen = useCallback(() => {
 		setPupHintSeen(true);
@@ -215,9 +219,13 @@ export function AdventCalendar() {
 		[markPupHintSeen],
 	);
 	const petRef = useRef(handleDogPet);
-	petRef.current = handleDogPet;
 	const sfxRef = useRef<(sfx: AdventSfx, day: number) => void>(playSfx);
-	sfxRef.current = playSfx;
+	// Scene callbacks are created once; point them at the latest handlers after every commit.
+	useLayoutEffect(() => {
+		tapRef.current = handleDoorTap;
+		petRef.current = handleDogPet;
+		sfxRef.current = playSfx;
+	});
 
 	const getViewRect = useCallback((mode: ViewMode, width: number, height: number): ViewRect => {
 		const sheetLayout = computeSheetLayout(width, height);
@@ -267,8 +275,9 @@ export function AdventCalendar() {
 				onContextRestored: () => setGraphics('ready'),
 			});
 		} catch (error) {
-			// eslint-disable-next-line no-console
 			console.error('Advent calendar: WebGL is unavailable, showing the list instead.', error);
+			// WebGL support is only known once the scene is built here; fall back to the list.
+			// eslint-disable-next-line react-hooks/set-state-in-effect
 			setGraphics('failed');
 			canvas.remove();
 			return undefined;
@@ -319,9 +328,11 @@ export function AdventCalendar() {
 
 	const showPupHint = !pupHintSeen && focused && graphics === 'ready';
 	const pupHintShownRef = useRef(false);
-	if (showPupHint) {
-		pupHintShownRef.current = true;
-	}
+	useEffect(() => {
+		if (showPupHint) {
+			pupHintShownRef.current = true;
+		}
+	}, [showPupHint]);
 
 	const closeSheet = useCallback(() => {
 		window.clearTimeout(sheetTimerRef.current);
@@ -401,7 +412,7 @@ export function AdventCalendar() {
 					<button
 						type="button"
 						onClick={() => window.location.reload()}
-						className="mt-3 min-h-[44px] rounded-full bg-[#a3212a] px-5 font-semibold text-[#fff6e3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f3d68a]"
+						className="mt-3 min-h-[44px] rounded-full bg-[#a3212a] px-5 font-semibold text-[#fff6e3] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#f3d68a]"
 					>
 						Reload the calendar
 					</button>

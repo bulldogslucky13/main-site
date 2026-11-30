@@ -65,7 +65,7 @@ export function DayList({ days, season, opened, onSelect, tone = 'light' }: DayL
 						<button
 							type="button"
 							onClick={() => onSelect(entry.day)}
-							className={`flex min-h-[56px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e0b45a] ${
+							className={`flex min-h-[56px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-left transition focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#e0b45a] ${
 								dark ? 'bg-white/10 text-white hover:bg-white/15' : 'bg-white text-[#2a1d16] hover:bg-[#fff8ea]'
 							} ${isToday ? 'ring-2 ring-[#e0b45a]' : ''}`}
 						>
@@ -105,7 +105,7 @@ export function DayListDialog({ open, onOpenChange, ...listProps }: DayListDialo
 		<Root open={open} onOpenChange={onOpenChange}>
 			<Portal>
 				<Overlay className="advent-fade-in fixed inset-0 z-40 bg-[#040920]/60" />
-				<Content className="advent-slide-in fixed bottom-0 right-0 top-0 z-50 flex w-full max-w-sm flex-col bg-[#fbf6ec] text-[#2a1d16] shadow-2xl focus:outline-none sm:rounded-l-[28px]">
+				<Content className="advent-slide-in fixed bottom-0 right-0 top-0 z-50 flex w-full max-w-sm flex-col bg-[#fbf6ec] text-[#2a1d16] shadow-2xl focus:outline-hidden sm:rounded-l-[28px]">
 					<div
 						className="flex items-start justify-between gap-3 px-5 pb-3"
 						style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 20px)' }}
@@ -120,7 +120,7 @@ export function DayListDialog({ open, onOpenChange, ...listProps }: DayListDialo
 							<button
 								type="button"
 								aria-label="Close day list"
-								className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#efe3cb] text-[#5a1a1e] hover:bg-[#e6d5b4] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b8862f]"
+								className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#efe3cb] text-[#5a1a1e] hover:bg-[#e6d5b4] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#b8862f]"
 							>
 								<svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
 									<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createAdventAudio } from '~/client/domains/advent/audio/create-advent-audio';
 import {
 	loadSoundNudgeDismissed,
@@ -109,11 +109,12 @@ export function useAdventAudio(): AdventSound {
 	const [available, setAvailable] = useState(hasWebAudio);
 	const [on, setOn] = useState(loadSoundOn);
 	const onRef = useRef(on);
-	onRef.current = on;
+	useLayoutEffect(() => {
+		onRef.current = on;
+	}, [on]);
 	const [nudgeDismissed, setNudgeDismissed] = useState(loadSoundNudgeDismissed);
 
 	const fail = useCallback((error: unknown) => {
-		// eslint-disable-next-line no-console
 		console.warn('Advent calendar: audio is unavailable, carrying on silently.', error);
 		liveRef.current = false;
 		setAvailable(false);
@@ -152,7 +153,7 @@ export function useAdventAudio(): AdventSound {
 
 	useEffect(() => {
 		if (!hasWebAudio()) {
-			setAvailable(false);
+			// `available` already starts false without Web Audio (this hook only runs client-side).
 			return undefined;
 		}
 		const debug = installAudioDebug(() => audioRef.current);
@@ -163,6 +164,8 @@ export function useAdventAudio(): AdventSound {
 		} catch (error) {
 			debug.remove();
 			debugRef.current = NO_DEBUG;
+			// Whether the engine can be built is only known by trying, here; hide the toggle if it can't.
+			// eslint-disable-next-line react-hooks/set-state-in-effect
 			fail(error);
 			return undefined;
 		}

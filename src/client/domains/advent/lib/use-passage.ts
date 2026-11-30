@@ -6,6 +6,8 @@ export type PassageState =
 	| { status: 'ready'; data: PassageResponse }
 	| { status: 'error' };
 
+const LOADING: PassageState = { status: 'loading' };
+
 const cache = new Map<number, PassageResponse>();
 
 function isPassageResponse(value: unknown): value is PassageResponse {
@@ -18,21 +20,13 @@ function isPassageResponse(value: unknown): value is PassageResponse {
 
 /** Fetches ESV passage text for a day from /api/advent/passage, cached for the session. */
 export function usePassage(day: number | null): PassageState {
-	const [state, setState] = useState<PassageState>(() => {
-		const cached = day === null ? undefined : cache.get(day);
-		return cached ? { status: 'ready', data: cached } : { status: 'loading' };
-	});
+	// The latest response, tagged with its day so a stale one is never shown for another day.
+	const [fetched, setFetched] = useState<{ day: number; state: PassageState } | null>(null);
 
 	useEffect(() => {
-		if (day === null) {
+		if (day === null || cache.has(day)) {
 			return undefined;
 		}
-		const cached = cache.get(day);
-		if (cached) {
-			setState({ status: 'ready', data: cached });
-			return undefined;
-		}
-		setState({ status: 'loading' });
 		const controller = new AbortController();
 		fetch(`/api/advent/passage?day=${day}`, { signal: controller.signal })
 			.then(async (response) => {
@@ -46,15 +40,22 @@ export function usePassage(day: number | null): PassageState {
 				if (json.available) {
 					cache.set(day, json);
 				}
-				setState({ status: 'ready', data: json });
+				setFetched({ day, state: { status: 'ready', data: json } });
 			})
 			.catch(() => {
 				if (!controller.signal.aborted) {
-					setState({ status: 'error' });
+					setFetched({ day, state: { status: 'error' } });
 				}
 			});
 		return () => controller.abort();
 	}, [day]);
 
-	return state;
+	if (day === null) {
+		return LOADING;
+	}
+	const cached = cache.get(day);
+	if (cached) {
+		return { status: 'ready', data: cached };
+	}
+	return fetched?.day === day ? fetched.state : LOADING;
 }
