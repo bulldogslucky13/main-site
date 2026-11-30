@@ -37,6 +37,7 @@ export const globeLights: CostumeSpec = {
 	pose: 'sit',
 	coat: 'piebald',
 	tweaks: { headYaw: 0.4, headPitch: 0.1 },
+	tricks: { propsSide: 1 },
 	build(ctx) {
 		const { kit, rig } = ctx;
 		const gold = kit.metal(GOLD);
@@ -185,6 +186,7 @@ export const bethlehemTraveler: CostumeSpec = {
 	pose: 'stand',
 	coat: 'chocolateTan',
 	tweaks: { headYaw: -0.3 },
+	tricks: { propsSide: -1 },
 	build(ctx) {
 		const { kit, rig } = ctx;
 		const leather = kit.color(0x8a5530, 0.8);
@@ -253,6 +255,7 @@ export const hourglass: CostumeSpec = {
 	pose: 'sit',
 	coat: 'red',
 	tweaks: { headYaw: 0.35, headPitch: 0.15 },
+	tricks: { propsSide: 1 },
 	build(ctx) {
 		const { kit, rig } = ctx;
 		collar(ctx, kit.color(GREEN, 0.5), 0.012);
@@ -454,7 +457,9 @@ export const wiseMan: CostumeSpec = {
 			);
 		}
 		ctx.animate((s) => {
-			guide.position.y = 0.84 + Math.sin(s.time * 1.1) * 0.012;
+			// the star rises with the pup when it hops or stretches, so the turban never bumps it
+			guide.position.y =
+				0.84 + Math.sin(s.time * 1.1) * 0.012 + s.hop * 1.2 + Math.max(0, s.stretch) + s.excitement * 0.03;
 			big.rotation.y = Math.sin(s.time * 0.9) * 0.4;
 			starMat.emissiveIntensity = 1 + Math.sin(s.time * 2.6) * 0.2 + s.excitement * 0.8;
 		});

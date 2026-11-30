@@ -25,6 +25,8 @@ export interface AnimState {
 	spinRate: number;
 	/** Mouth action for dogs holding something in the mouth (0..1): a toot, a wave, a jiggle. */
 	mouthAction: number;
+	/** Trick squash (< 0) or stretch (> 0) of the whole dog. */
+	stretch: number;
 }
 
 export type CostumeAnimator = (state: AnimState, delta: number) => void;
@@ -50,6 +52,8 @@ export interface Animator {
 	trickName(trick: DachshundTrick): string;
 	/** Reset breathing to its neutral (lowest-reaching) state; used when fitting the dog into its box. */
 	neutralBreath(): void;
+	/** Record the current pose as the one resting on the floor (tricks never dip below it). */
+	calibrateFloor(): void;
 }
 
 const CELEBRATE_SECONDS = 1.05;
@@ -72,6 +76,7 @@ export function createAnimator(rig: DogRig, costumeAnimators: CostumeAnimator[],
 		headPitch: 0,
 		spinRate: 0,
 		mouthAction: 0,
+		stretch: 0,
 	};
 	let excitement = 0;
 	const tricks = createTrickPlayer(
@@ -227,6 +232,7 @@ export function createAnimator(rig: DogRig, costumeAnimators: CostumeAnimator[],
 		state.headPitch = trick.headPitch;
 		state.spinRate = tricks.spinRate;
 		state.mouthAction = trick.mouth;
+		state.stretch = trick.squash;
 		for (let i = 0; i < costumeAnimators.length; i += 1) {
 			const animate = costumeAnimators[i];
 			if (animate) animate(state, delta);
@@ -250,6 +256,7 @@ export function createAnimator(rig: DogRig, costumeAnimators: CostumeAnimator[],
 		perform: (trick) => tricks.perform(trick),
 		trickName: (trick) => tricks.variantName(trick),
 		neutralBreath,
+		calibrateFloor: () => tricks.calibrate(),
 	};
 }
 

@@ -54,8 +54,11 @@ export type TrickPose = Record<TrickChannel, number>;
 export interface TrickStyle {
 	/** Sitting inside something (a gift box): bounce and peek inside it instead of turning or leaning out. */
 	confined?: boolean;
-	/** Props stand close beside the dog: no full turns (they would sweep through them). */
-	tight?: boolean;
+	/**
+	 * Props stand close on this side (+1 = +X, the dog's left; -1 = -X): no full turns (they would sweep through
+	 * them); turns and look-backs go the other way.
+	 */
+	propsSide?: 1 | -1;
 	/** Front paws hold something (a candle): they stay where they are. */
 	pawsBusy?: boolean;
 	/** Something sits right under the chin (a candle flame): the nose never dips below its rest angle. */
@@ -72,7 +75,13 @@ export interface TrickTraits {
 	style: TrickStyle;
 }
 
-type PivotKey = 'center' | 'hip' | 'paws' | 'shoulder' | 'torso' | 'ground';
+type PivotKey = 'center' | 'hip' | 'paws' | 'shoulder' | 'torso';
+
+interface Slot {
+	variant: TrickVariant | null;
+	time: number;
+	ctx: TrickContext;
+}
 
 interface TrickContext {
 	/** Preferred turning direction of this dog (+1 / -1). */
@@ -90,8 +99,6 @@ export interface TrickVariant {
 	name: string;
 	duration: number;
 	pivot: PivotKey;
-	/** Keeps a full turn on the yaw channel at the end (2 pi, identical to rest). */
-	turns?: boolean;
 	evaluate: Evaluate;
 }
 
@@ -131,9 +138,9 @@ function hold(t: number, a: number, b: number, c: number, d: number): number {
 	return ramp(t, a, b) * (1 - ramp(t, c, d));
 }
 
-/** Rise with a springy overshoot (ease-out-back) a..b, hold, fall c..d. */
+/** Rise with a springy overshoot (ease-out-back, eased in so it starts gently) a..b, hold, fall c..d. */
 function holdBack(t: number, a: number, b: number, c: number, d: number): number {
-	const x = clamp01((t - a) / (b - a));
+	const x = smooth((t - a) / (b - a));
 	const k = 1.9;
 	const back = x <= 0 ? 0 : 1 + (k + 1) * (x - 1) ** 3 + k * (x - 1) ** 2;
 	return back * (1 - ramp(t, c, d));
@@ -216,23 +223,25 @@ function spin(steps: number): Evaluate {
 	};
 }
 
-/** Rears up on the hind legs and twirls around the hips: a turn with a small footprint. */
-function twirl(rear: number, fold: number, plant: number): Evaluate {
+/**
+ * Rears up on the hind legs and pirouettes away from nearby props and back (a turn that never sweeps through
+ * them), paws paddling.
+ */
+function pirouette(rear: number, fold: number, turn: number): Evaluate {
 	return (t, o, c) => {
-		const antic = bell(t, 0, 0.1, 0.2);
 		const up = holdBack(t, 0.12, 0.38, 1.2, 1.45);
-		const p = easeInOut((t - 0.36) / 0.86);
-		const fade = 1 - ramp(t, c.d - 0.15, c.d);
-		o.pitch = -rear * up + 0.05 * antic;
-		o.rearLeg = rear * plant * up;
+		const swing = easeInOut((t - 0.34) / 0.42) - easeInOut((t - 0.78) / 0.42);
+		o.pitch = -rear * up;
+		o.rearLeg = rear * up;
 		o.frontLeg = -0.7 * up + 0.16 * Math.sin(TAU * 2.4 * t) * hold(t, 0.4, 0.5, 1.1, 1.2);
 		o.frontFold = fold * up;
-		o.headPitch = rear * 0.7 * up + 0.08 * antic;
-		o.yaw = c.dir * (TAU * p + 0.15 * wobble(t, 1.22, 1.6, 5) * fade);
+		o.headPitch = rear * 0.7 * up;
+		o.yaw = c.dir * (turn * swing + 0.1 * wobble(t, 1.2, 1.6, 5));
 		o.lift = 0.012 * up;
-		o.squash = -0.05 * antic - 0.04 * bell(t, 1.38, 1.46, 1.58);
-		o.headYaw = 0.3 * c.dir * hold(t, 0.4, 0.55, 1.05, 1.25);
-		o.tailLift = 0.55 * up;
+		o.squash = -0.05 * bell(t, 0, 0.1, 0.2) - 0.04 * bell(t, 1.38, 1.46, 1.58);
+		o.headYaw = 0.3 * c.dir * (hump(t, 0.34, 0.8) - hump(t, 0.78, 1.22));
+		// tail held up along the back so it does not sweep out behind
+		o.tailLift = rear * 1.1 * up;
 		o.earFlap = 0.35 * hold(t, 0.4, 0.55, 1.1, 1.3);
 		o.earBack = 0.15 * up;
 		o.squint = 0.3 * up;
@@ -336,10 +345,13 @@ function headTilt(amount: number, peek: boolean): Evaluate {
 		o.headRoll = s * amount * (first - 0.65 * second - 0.15 * perk);
 		o.headYaw = 0.12 * s * hold(t, 0.15, 0.4, 1.3, 1.55);
 		o.headPitch = -0.07 * hold(t, 0.1, 0.3, 1.3, 1.55);
-		o.roll = 0.04 * s * (first - 0.6 * second);
+		if (!peek) o.roll = 0.04 * s * (first - 0.6 * second);
 		o.earBack = -0.2 * perk - 0.12 * hold(t, 0.15, 0.35, 1.3, 1.55);
 		o.earFlap = 0.1 * perk;
-		if (peek) o.wake = hold(t, 0.15, 0.35, 1.2, 1.45);
+		if (peek) {
+			o.wake = hold(t, 0.15, 0.35, 1.2, 1.45);
+			o.headPitch -= 0.1 * hold(t, 0.1, 0.3, 1.3, 1.55);
+		}
 		else o.wag = 0.4 * hold(t, 0.2, 0.4, 1.2, 1.5);
 	};
 }
@@ -372,11 +384,14 @@ function playBowStand(depth: number): Evaluate {
 	return (t, o) => {
 		const antic = bell(t, 0, 0.1, 0.2);
 		const down = holdBack(t, 0.16, 0.42, 1.02, 1.28);
+		// the forelegs reach forward slightly ahead of the chest dropping onto them
+		const reach = holdBack(t, 0.1, 0.32, 1.02, 1.24);
 		const pounce = bell(t, 1.05, 1.18, 1.38);
 		const bob = Math.sin(TAU * 3 * t) * hold(t, 0.45, 0.55, 0.95, 1.05);
 		o.pitch = 0.27 * depth * down - 0.05 * antic - 0.08 * pounce;
 		o.lift = 0.03 * pounce;
-		o.frontLeg = -1.25 * depth * down - 0.2 * pounce;
+		// enough fold that the paws stay on the floor as the chest drops (shallow bows need relatively more)
+		o.frontLeg = -(0.55 + depth) * reach - 0.2 * pounce;
 		o.rearLeg = -0.27 * depth * down;
 		o.headPitch = -0.3 * down + 0.05 * bob + 0.06 * wobble(t, 1.3, 2.2, 6);
 		o.headRoll = 0.08 * bob;
@@ -418,6 +433,7 @@ function politeBow(angle: number, paws: number): Evaluate {
 	return (t, o) => {
 		const down = holdBack(t, 0.15, 0.45, 0.95, 1.25);
 		o.pitch = angle * down - 0.04 * bell(t, 0, 0.1, 0.2);
+		o.rearLeg = -angle * down;
 		o.headPitch = -angle * 0.9 * down + 0.05 * wobble(t, 1.2, 2.2, 6);
 		o.frontLeg = -paws * down;
 		o.earBack = -0.2 * down;
@@ -436,6 +452,8 @@ const duckPop: Evaluate = (t, o) => {
 	o.lift = 0.08 * arc(t, 0.7, 1.08);
 	o.headPitch = 0.16 * duck - 0.14 * pop + 0.06 * wobble(t, 1.05, 2.4, 6);
 	o.earBack = 0.4 * duck;
+	// tail up out of the way of the back wall while crouched
+	o.tailLift = 0.7 * duck;
 	o.earFlap = -0.2 * duck + 0.55 * hump(t, 0.72, 1.12);
 	o.squint = 0.9 * duck;
 	o.wag = hold(t, 0.7, 0.85, 1.15, 1.4);
@@ -479,20 +497,23 @@ function tailChase(steps: number): Evaluate {
 	};
 }
 
-/** Twists to look back at its tail on one side, then the other; the tail flicks away. No full circle. */
-function lookBack(twist: number): Evaluate {
+/**
+ * Twists to look back at its tail on one side, then the other (or a double-take on the same side when props stand
+ * on the other); the tail flicks away. No full circle.
+ */
+function lookBack(twist: number, oneSided: boolean): Evaluate {
 	return (t, o, c) => {
 		const a = holdBack(t, 0.05, 0.3, 0.6, 0.78);
-		const b = holdBack(t, 0.7, 0.92, 1.2, 1.42);
+		const b = holdBack(t, 0.7, 0.92, 1.2, 1.42) * (oneSided ? -0.85 : 1);
 		o.yaw = c.dir * twist * (a - b);
 		o.headYaw = c.dir * 1.05 * (a - b);
-		o.headPitch = 0.06 * (a + b);
+		o.headPitch = -0.1 * (a + Math.abs(b));
 		o.tailYaw = c.dir * 0.5 * (a - b);
-		o.earFlap = 0.25 * (a + b);
+		o.earFlap = 0.25 * (a + Math.abs(b));
 		o.earSwing = -0.2 * c.dir * (a - b);
-		o.squint = 0.25 * (a + b);
+		o.squint = 0.25 * (a + Math.abs(b));
 		o.wag = hold(t, 0.05, 0.2, 1.25, 1.5);
-		o.energy = 0.7 * (a + b);
+		o.energy = 0.7 * (a + Math.abs(b));
 	};
 }
 
@@ -520,15 +541,15 @@ const tailBoop: Evaluate = (t, o, c) => {
 };
 
 /** Standing dogs rise onto the hind legs, paws tucked, balance wobble, then drop down with a little squash. */
-function sitPrettyStand(rise: number): Evaluate {
+function sitPrettyStand(rise: number, tuck: number): Evaluate {
 	return (t, o) => {
 		const antic = bell(t, 0, 0.12, 0.22);
 		const up = holdBack(t, 0.18, 0.5, 1.22, 1.52);
 		const balance = Math.sin(TAU * 1.6 * (t - 0.5)) * hold(t, 0.5, 0.6, 1.1, 1.22);
-		o.pitch = -rise * up + 0.06 * antic + 0.04 * balance;
+		o.pitch = -rise * up + 0.04 * balance;
 		o.rearLeg = rise * up - 0.04 * balance;
-		o.frontLeg = -0.65 * up + 0.15 * Math.sin(TAU * 2.2 * t) * hold(t, 0.55, 0.65, 1.05, 1.15);
-		o.frontFold = 0.35 * up;
+		o.frontLeg = -tuck * up + 0.15 * Math.sin(TAU * 2.2 * t) * hold(t, 0.55, 0.65, 1.05, 1.15);
+		o.frontFold = (0.35 + (0.65 - tuck) * 0.6) * up;
 		o.headPitch = rise * 0.72 * up + 0.1 * antic - 0.03 * balance + 0.05 * wobble(t, 1.55, 2.4, 6);
 		o.lift = 0.012 * up;
 		o.squash = -0.06 * antic - 0.06 * bell(t, 1.46, 1.54, 1.68);
@@ -542,19 +563,19 @@ function sitPrettyStand(rise: number): Evaluate {
 }
 
 /** Sitting dogs rise into a beg: torso upright, paws tucked to the chest. */
-function sitPrettySit(rise: number, lift: number): Evaluate {
+function sitPrettySit(rise: number, lift: number, tuck: number, tail: number): Evaluate {
 	return (t, o) => {
 		const antic = bell(t, 0, 0.1, 0.2);
 		const up = holdBack(t, 0.15, 0.45, 1.1, 1.38);
 		const paddle = 0.14 * Math.sin(TAU * 2.2 * t) * hold(t, 0.5, 0.6, 0.95, 1.05);
 		o.pitch = -rise * up + 0.04 * antic;
 		o.rearLeg = rise * up;
-		o.frontLeg = -0.95 * up + paddle;
-		o.frontFold = 0.5 * up;
+		o.frontLeg = -tuck * up + paddle;
+		o.frontFold = (0.5 + (0.95 - tuck) * 0.5) * up;
 		o.headPitch = rise * 0.6 * up + 0.05 * antic + 0.05 * wobble(t, 1.38, 2.4, 6);
 		o.lift = lift * up;
 		o.squash = -0.04 * antic - 0.04 * bell(t, 1.3, 1.38, 1.5);
-		o.tailLift = 0.5 * up;
+		o.tailLift = tail * up;
 		o.earBack = 0.12 * up;
 		o.squint = 0.3 * up;
 		o.wag = 0.7 * up;
@@ -582,7 +603,8 @@ function reachTall(paws: number): Evaluate {
 const sphinxUp: Evaluate = (t, o, c) => {
 	const up = holdBack(t, 0.15, 0.45, 1.1, 1.4);
 	o.pitch = -0.32 * up;
-	o.frontLeg = 0.32 * up + 0.5 * up;
+	// forelegs counter the body lift and reach down to the floor
+	o.frontLeg = 0.82 * up;
 	o.headPitch = 0.12 * up;
 	o.headYaw = 0.25 * c.dir * Math.sin(TAU * 0.9 * (t - 0.45)) * hold(t, 0.45, 0.55, 1, 1.15);
 	o.earFlap = 0.2 * bell(t, 0.4, 0.5, 0.7);
@@ -609,21 +631,15 @@ function peekUp(body: number): Evaluate {
 // ---------------------------------------------------------------------------------------------------------------------
 // choosing a variant per pose
 
-function variant(
-	name: string,
-	duration: number,
-	pivot: PivotKey,
-	evaluate: Evaluate,
-	turns = false,
-): TrickVariant {
-	return { name, duration, pivot, evaluate, turns };
+function variant(name: string, duration: number, pivot: PivotKey, evaluate: Evaluate): TrickVariant {
+	return { name, duration, pivot, evaluate };
 }
 
 /** The animation a dog with these traits plays for `trick` (its literal trick or the closest cute equivalent). */
 export function resolveTrickVariant(trick: DachshundTrick, traits: TrickTraits): TrickVariant {
 	const { pose, sleepy, style, mouthBusy } = traits;
 	const confined = style.confined === true;
-	const tight = style.tight === true;
+	const tight = style.propsSide !== undefined;
 	const pawsBusy = style.pawsBusy === true;
 	const swaddled = pose === 'lie' && sleepy;
 	const curled = pose === 'curl';
@@ -644,19 +660,19 @@ export function resolveTrickVariant(trick: DachshundTrick, traits: TrickTraits):
 			if (confined) return variant('pop-up peek', 1.3, 'center', popPeek);
 			if (pose === 'lie') return variant('roll over', 1.5, 'torso', rollOver);
 			if (tight) {
-				if (pose === 'stand') return variant('hind-leg twirl', 1.6, 'hip', twirl(0.9, 0.35, 1), true);
-				return variant('beg twirl', 1.6, 'hip', twirl(begging ? 0.1 : 0.4, 0.5, 1), true);
+				if (pose === 'stand') return variant('hind-leg pirouette', 1.6, 'hip', pirouette(0.9, 0.35, 2.5));
+				return variant('beg pirouette', 1.6, 'hip', pirouette(begging ? 0.1 : 0.4, 0.6, 1.3));
 			}
-			return variant('spin', 1.3, pose === 'stand' ? 'center' : 'hip', spin(0.016), true);
+			return variant('spin', 1.3, pose === 'sit' ? 'hip' : 'center', spin(0.016));
 		}
 		case 'hop': {
 			if (swaddled) return variant('boop bounce', 1.0, 'hip', snuggleHop(0.03));
 			if (curled) return variant('boop bounce', 1.0, 'center', snuggleHop(0.018));
-			if (confined) return variant('hop', 1.0, 'center', hop(0.14, 0.35, 0.2));
+			if (confined) return variant('hop', 1.0, 'center', hop(0.14, 0, 0));
 			if (pose === 'stand') return variant('hop', 1.0, 'center', hop(0.22, 0.55, 0.45));
 			if (pose === 'lie') return variant('pounce hop', 1.0, 'center', hop(0.08, 0.2, 0.1));
 			if (begging) return variant('hop', 1.0, 'hip', hop(0.12, pawsBusy ? 0 : 0.3, 0.15));
-			return variant('hop', 1.0, 'center', hop(0.17, 0.4, 0.25));
+			return variant('hop', 1.0, 'center', hop(0.17, 0.2, 0.2));
 		}
 		case 'head-tilt': {
 			if (sleepy) return variant('sleepy peek tilt', 1.6, 'hip', headTilt(0.35, true));
@@ -683,18 +699,21 @@ export function resolveTrickVariant(trick: DachshundTrick, traits: TrickTraits):
 		case 'tail-chase': {
 			if (swaddled) return variant('squirm', 1.4, 'torso', squirm);
 			if (curled) return variant('tail boop', 1.3, 'center', tailBoop);
-			if (confined) return variant('look back', 1.5, 'hip', lookBack(0.12));
-			if (pose === 'lie') return variant('look back', 1.5, 'shoulder', lookBack(0.15));
-			if (tight) return variant('look back', 1.5, pose === 'stand' ? 'shoulder' : 'hip', lookBack(0.2));
-			return variant('tail chase', 1.8, sitting || begging ? 'hip' : 'center', tailChase(0.016), true);
+			if (confined) return variant('look back', 1.5, 'hip', lookBack(0.12, false));
+			if (pose === 'lie') return variant('look back', 1.5, 'shoulder', lookBack(0.15, false));
+			if (tight) return variant('look back', 1.5, pose === 'stand' ? 'shoulder' : 'hip', lookBack(0.2, true));
+			return variant('tail chase', 1.8, sitting ? 'hip' : 'center', tailChase(0.016));
 		}
 		case 'sit-pretty': {
 			if (swaddled) return variant('peek up', 1.6, 'hip', peekUp(0.08));
 			if (curled) return variant('peek up', 1.6, 'center', peekUp(0));
-			if (pose === 'stand') return variant('sit pretty', 1.75, 'hip', sitPrettyStand(0.9));
+			// a lantern hangs in front of the chest: keep the paws tucked close
+			if (pose === 'stand') return variant('sit pretty', 1.75, 'hip', sitPrettyStand(0.9, mouthBusy ? 0.3 : 0.65));
 			if (pose === 'lie') return variant('sphinx up', 1.6, 'hip', sphinxUp);
 			if (begging) return variant('reach tall', 1.4, 'hip', reachTall(pawsBusy ? 0 : 1));
-			return variant('sit pretty', 1.6, 'hip', sitPrettySit(0.42, 0.025));
+			// in the box the paws tuck in against the chest instead of reaching over the front wall
+			if (confined) return variant('sit pretty', 1.6, 'hip', sitPrettySit(0.42, 0.025, -0.15, 0.9));
+			return variant('sit pretty', 1.6, 'hip', sitPrettySit(0.42, 0.025, 0.95, 0.5));
 		}
 		default:
 			return variant('none', 0.7, 'hip', () => undefined);
@@ -715,8 +734,8 @@ interface FloorMesh {
 }
 
 export interface FloorSolver {
-	/** Lowest point of the dog at rest, in root space. */
-	readonly floor: number;
+	/** Take the current pose as the rest pose whose lowest point is the floor. */
+	calibrate(): void;
 	/** How far the dog currently reaches below its rest floor (root space, >= 0). Updates matrices of the dog. */
 	depth(): number;
 }
@@ -776,10 +795,15 @@ export function createFloorSolver(rig: DogRig): FloorSolver {
 		return min;
 	}
 
-	const floor = lowest();
-	limit = floor + 0.02;
+	let floor = 0;
+	function calibrate(): void {
+		limit = Infinity;
+		floor = lowest();
+		limit = floor + 0.02;
+	}
+	calibrate();
 	return {
-		floor,
+		calibrate,
 		depth: () => Math.max(0, floor - lowest()),
 	};
 }
@@ -803,6 +827,8 @@ export interface TrickPlayer {
 	 * Returns the lift added (design units).
 	 */
 	settle(): number;
+	/** Record the current (rest) pose as the one that touches the floor. */
+	calibrate(): void;
 	/** Name of the animation `perform(trick)` plays for this dog. */
 	variantName(trick: DachshundTrick): string;
 }
@@ -836,6 +862,17 @@ function createPose(): TrickPose {
 	return pose;
 }
 
+/** Channels that raise or lower the body: they blend in after turns have unwound. */
+const LOWERING: Partial<Record<TrickChannel, true>> = {
+	pitch: true,
+	rearLeg: true,
+	frontLeg: true,
+	frontFold: true,
+	headPitch: true,
+	pivotY: true,
+	pivotZ: true,
+};
+
 function wrapAngle(a: number): number {
 	let x = a % TAU;
 	if (x > Math.PI) x -= TAU;
@@ -855,15 +892,21 @@ export function createTrickPlayer(rig: DogRig, traits: TrickTraits, seed: number
 		return found;
 	};
 
-	const ctx: TrickContext = { dir: seed % 2 === 0 ? 1 : -1, side: seed % 3 === 0 ? 1 : -1, d: 1 };
+	const propsSide = traits.style.propsSide;
+	const dir = propsSide ? -propsSide : seed % 2 === 0 ? 1 : -1;
+	let tiltSide = seed % 3 === 0 ? 1 : -1;
 	const solver = createFloorSolver(rig);
 
 	const pose = createPose();
 	const target = createPose();
 	const from = createPose();
-	let active: TrickVariant | null = null;
-	let time = 0;
+	/** Difference between the interrupted trick's live pose and where the body actually was (non-zero mid-blend). */
+	const offset = createPose();
+	const current: Slot = { variant: null, time: 0, ctx: { dir, side: tiltSide, d: 1 } };
+	const previous: Slot = { variant: null, time: 0, ctx: { dir, side: tiltSide, d: 1 } };
 	let blend = 0;
+	let yawShift = 0;
+	let rollShift = 0;
 	let lastYaw = 0;
 	let spinRate = 0;
 
@@ -877,57 +920,118 @@ export function createTrickPlayer(rig: DogRig, traits: TrickTraits, seed: number
 	const turned = new Vector3();
 	const restFront = rig.frontLegRoot.position.clone();
 	const restRear = rig.rearLegRoot.position.clone();
-	const xzSquash = traits.style.confined ? 0.15 : 0.4;
+	// squash bulges sideways, except inside a box whose walls are close
+	const xzSquash = traits.style.confined ? 0 : 0.4;
+
+	/** Evaluate a trick at time t (clamped to its end) into `out`, with the per-costume adjustments applied. */
+	function evaluateSlot(slot: Slot, out: TrickPose): void {
+		zeroPose(out);
+		const variant = slot.variant;
+		if (!variant) return;
+		const t = Math.min(slot.time, variant.duration);
+		const pv = pivots[variant.pivot];
+		out.pivotY = pv[0];
+		out.pivotZ = pv[1];
+		variant.evaluate(t, out, slot.ctx);
+		// every trick lands exactly on rest at its end (turns land on a whole number of turns)
+		const fade = 1 - ramp(t, variant.duration - 0.15, variant.duration);
+		if (fade < 1) {
+			for (let i = 0; i < TRICK_CHANNELS.length; i += 1) {
+				const key = TRICK_CHANNELS[i];
+				if (!key || key === 'pivotY' || key === 'pivotZ') continue;
+				const value = out[key];
+				const whole = key === 'yaw' || key === 'roll' ? Math.round(value / TAU) * TAU : 0;
+				out[key] = whole + (value - whole) * fade;
+			}
+		}
+		const style = traits.style;
+		if (style.noseUpOnly) {
+			out.headPitch = Math.min(0, out.headPitch) - 0.5 * out.jaw;
+			out.headRoll *= 0.4;
+			out.headYaw *= 0.5;
+		}
+		if (style.pawsBusy) {
+			out.frontLeg = 0;
+			out.frontFold = 0;
+		}
+		if (traits.mouthBusy) {
+			out.mouth = clamp01(out.jaw / 0.6);
+			out.jaw = 0;
+		}
+	}
 
 	function perform(trick: DachshundTrick): number {
 		const next = variantFor(trick);
-		if (trick === 'head-tilt') ctx.side = -ctx.side;
-		// blend from wherever the body is now; long when unwinding a large turn so it never snaps
-		for (const key of TRICK_CHANNELS) from[key] = pose[key];
-		from.yaw = wrapAngle(from.yaw);
-		from.roll = wrapAngle(from.roll);
-		const big = Math.max(Math.abs(from.yaw), Math.abs(from.roll), Math.abs(from.pitch) * 2);
-		blend = active || big > 1e-4 ? Math.min(0.45, 0.14 + big * 0.12) : 0;
-		lastYaw = from.yaw;
-		active = next;
-		time = 0;
-		ctx.d = next.duration;
+		if (trick === 'head-tilt') tiltSide = -tiltSide;
+		// keep the interrupted trick playing underneath while the new one fades in, so motion carries through
+		if (current.variant) {
+			previous.variant = current.variant;
+			previous.time = current.time;
+			previous.ctx.d = current.ctx.d;
+			previous.ctx.side = current.ctx.side;
+			evaluateSlot(previous, from);
+			for (let i = 0; i < TRICK_CHANNELS.length; i += 1) {
+				const key = TRICK_CHANNELS[i];
+				if (key) offset[key] = pose[key] - from[key];
+			}
+		} else {
+			previous.variant = null;
+			zeroPose(offset);
+		}
+		// land the new trick on the whole turn nearest to where the body is facing now
+		yawShift = Math.round(pose.yaw / TAU) * TAU;
+		rollShift = Math.round(pose.roll / TAU) * TAU;
+		const big = Math.max(
+			Math.abs(wrapAngle(pose.yaw)),
+			Math.abs(wrapAngle(pose.roll)),
+			Math.abs(pose.pitch) * 2,
+		);
+		blend = current.variant || big > 1e-4 ? Math.min(0.45, 0.16 + big * 0.12) : 0;
+		current.variant = next;
+		current.time = 0;
+		current.ctx.d = next.duration;
+		current.ctx.side = tiltSide;
 		return next.duration;
 	}
 
 	function evaluate(): void {
-		if (!active) {
+		if (!current.variant) {
 			zeroPose(pose);
 			return;
 		}
-		zeroPose(target);
-		const pv = pivots[active.pivot];
-		target.pivotY = pv[0];
-		target.pivotZ = pv[1];
-		active.evaluate(time, target, ctx);
-		const style = traits.style;
-		if (style.noseUpOnly) target.headPitch = Math.min(0, target.headPitch) - 0.5 * target.jaw;
-		if (style.pawsBusy) {
-			target.frontLeg = 0;
-			target.frontFold = 0;
+		evaluateSlot(current, target);
+		target.yaw += yawShift;
+		target.roll += rollShift;
+		const time = current.time;
+		if (blend <= 0 || time >= blend) {
+			for (let i = 0; i < TRICK_CHANNELS.length; i += 1) {
+				const key = TRICK_CHANNELS[i];
+				if (key) pose[key] = target[key];
+			}
+			return;
 		}
-		if (traits.mouthBusy) {
-			target.mouth = clamp01(target.jaw / 0.6);
-			target.jaw = 0;
-		}
-		const w = blend > 0 ? smooth(time / blend) : 1;
+		evaluateSlot(previous, from);
+		// turns unwind first, then the body comes down (a dog interrupted mid rear-up turns back before landing)
+		const w = smooth(time / blend);
+		const early = smooth(time / (blend * 0.6));
+		const late = smooth((time - blend * 0.4) / (blend * 0.6));
 		for (let i = 0; i < TRICK_CHANNELS.length; i += 1) {
 			const key = TRICK_CHANNELS[i];
-			if (key) pose[key] = from[key] + (target[key] - from[key]) * w;
+			if (!key) continue;
+			const k = key === 'yaw' || key === 'roll' ? early : LOWERING[key] ? late : w;
+			const a = from[key] + offset[key];
+			pose[key] = a + (target[key] - a) * k;
 		}
 	}
 
 	function step(delta: number): Readonly<TrickPose> {
-		if (active) {
-			time += delta;
-			if (time >= active.duration) {
-				active = null;
-				time = 0;
+		if (current.variant) {
+			current.time += delta;
+			previous.time += delta;
+			if (current.time >= current.variant.duration) {
+				current.variant = null;
+				previous.variant = null;
+				current.time = 0;
 			}
 		}
 		evaluate();
@@ -980,7 +1084,8 @@ export function createTrickPlayer(rig: DogRig, traits: TrickTraits, seed: number
 	}
 
 	function settle(): number {
-		const lift = active ? solver.depth() : 0;
+		// depth is measured in root space; the trick group sits inside the (possibly squashed) hop group
+		const lift = current.variant ? solver.depth() / Math.max(0.2, rig.hop.scale.y) : 0;
 		rig.trick.position.y += lift;
 		rig.trick.userData.floorLift = lift;
 		return lift;
@@ -990,6 +1095,7 @@ export function createTrickPlayer(rig: DogRig, traits: TrickTraits, seed: number
 		perform,
 		step,
 		settle,
+		calibrate: () => solver.calibrate(),
 		follow,
 		get spinRate() {
 			return spinRate;
@@ -1013,7 +1119,6 @@ function computePivots(rig: DogRig): Record<PivotKey, [number, number]> {
 			paws: [0, c[2]],
 			shoulder: [0, c[2]],
 			torso: [c[1], c[2]],
-			ground: [0, c[2]],
 		};
 	}
 	const upright = pose.kind === 'sit' || pose.kind === 'beg';
@@ -1024,6 +1129,5 @@ function computePivots(rig: DogRig): Record<PivotKey, [number, number]> {
 		paws: [0, paw[2]],
 		shoulder: [0, shoulder[2]],
 		torso: [(hip[1] + shoulder[1]) / 2, (hip[2] + shoulder[2]) / 2],
-		ground: [0, 0],
 	};
 }

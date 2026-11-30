@@ -61,7 +61,8 @@ export const giftBox: CostumeSpec = {
 	tricks: { confined: true },
 	build(ctx) {
 		const { kit, rig } = ctx;
-		rig.dog.position.y = 0.02;
+		// paws resting on (not in) the box floor, so tricks that tilt them do not dip through it
+		rig.dog.position.y = 0.026;
 		const box = kit.group(rig.props, { position: [0, 0, -0.02] });
 		const paper = kit.color(RED, 0.55);
 		const ribbon = kit.metal(GOLD, 0.3);
@@ -181,6 +182,8 @@ export const ramHorns: CostumeSpec = {
 	pose: 'stand',
 	coat: 'chocolate',
 	tweaks: { headYaw: 0.2 },
+	// the thicket stands close by: pirouette away from it instead of a full turn
+	tricks: { propsSide: -1 },
 	build(ctx) {
 		const { kit, rig } = ctx;
 		const hr = rig.headRadius;
@@ -233,6 +236,7 @@ export const ladderAngel: CostumeSpec = {
 	pose: 'stand',
 	coat: 'cream',
 	tweaks: { headPitch: -0.2, headYaw: -0.25 },
+	tricks: { propsSide: -1 },
 	build(ctx) {
 		const { kit, rig } = ctx;
 		wings(ctx, 1);

@@ -18,7 +18,7 @@ import {
 	WebGLRenderer,
 } from 'three';
 import { DACHSHUND_COSTUMES } from '~/client/domains/advent/types';
-import type { DachshundCostume, DachshundInstance } from '~/client/domains/advent/types';
+import type { DachshundCostume, DachshundInstance, DachshundTrick } from '~/client/domains/advent/types';
 import { createDachshund } from './create-dachshund';
 
 export interface KennelStats {
@@ -32,6 +32,8 @@ export interface KennelStage {
 	/** Show all 25 dogs in a 5 x 5 grid (day 1 top-left). */
 	showLineup(): KennelStats;
 	celebrate(): void;
+	/** Play a trick on every shown dog; returns the longest duration. */
+	perform(trick: DachshundTrick): number;
 	setShowBounds(show: boolean): void;
 	setAutoRotate(rotate: boolean): void;
 	dispose(): void;
@@ -209,6 +211,9 @@ export function createKennelStage(container: HTMLElement): KennelStage {
 		},
 		celebrate() {
 			dogs.forEach((dog) => dog.celebrate());
+		},
+		perform(trick) {
+			return dogs.reduce((longest, dog) => Math.max(longest, dog.perform(trick)), 0);
 		},
 		setShowBounds(show) {
 			showBounds = show;

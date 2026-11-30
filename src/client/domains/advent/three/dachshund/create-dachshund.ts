@@ -48,6 +48,7 @@ export function createDachshund(costume: DachshundCostume): DachshundInstance {
 	// torso ever reaches) into the unit box
 	animator.update(0, 0);
 	animator.neutralBreath();
+	animator.calibrateFloor();
 	fitToUnitBox(rig.root);
 	animator.update(0, 0);
 
