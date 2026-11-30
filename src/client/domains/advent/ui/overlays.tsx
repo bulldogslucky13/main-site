@@ -44,7 +44,8 @@ export const CalendarHeader = forwardRef<HTMLElement, HeaderProps>(function Cale
 					type="button"
 					onClick={onShowList}
 					tabIndex={hidden ? -1 : 0}
-					className={`pointer-events-auto ${ALL_DAYS_BUTTON_CLASS} transition hover:bg-[#13214d]/80 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#f3d68a]`}
+					// While hidden (a door is open) it must not catch taps on the scene, e.g. above the reader sheet.
+					className={`${hidden ? 'pointer-events-none' : 'pointer-events-auto'} ${ALL_DAYS_BUTTON_CLASS} transition hover:bg-[#13214d]/80 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#f3d68a]`}
 				>
 					<AllDaysLabel />
 				</button>

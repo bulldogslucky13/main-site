@@ -9,7 +9,12 @@ import {
 	savePupHintSeen,
 } from '~/client/domains/advent/lib/opened-storage';
 import type { SceneStage } from '~/client/domains/advent/lib/load-progress';
-import { computeSheetLayout, BOTTOM_SHEET_FRACTION, sideSheetWidth } from '~/client/domains/advent/lib/sheet-layout';
+import {
+	bottomSheetMetrics,
+	computeSheetLayout,
+	peekSceneRect,
+	sideSheetWidth,
+} from '~/client/domains/advent/lib/sheet-layout';
 import {
 	ADVENT_DOOR_COUNT,
 	formatDecemberDay,
@@ -22,6 +27,7 @@ import {
 } from '~/client/domains/advent/lib/unlock';
 import { useAdventAudio } from '~/client/domains/advent/lib/use-advent-audio';
 import { usePrefersReducedMotion } from '~/client/domains/advent/lib/use-reduced-motion';
+import { useVisibleViewport } from '~/client/domains/advent/lib/use-visible-viewport';
 import {
 	AdventScene,
 	createAdventScene,
@@ -66,20 +72,6 @@ function buildDoorStates(unlockedThrough: number, opened: ReadonlySet<number>): 
 	return states;
 }
 
-function useViewportSize() {
-	const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
-	useEffect(() => {
-		const onResize = () => setSize({ width: window.innerWidth, height: window.innerHeight });
-		window.addEventListener('resize', onResize);
-		window.addEventListener('orientationchange', onResize);
-		return () => {
-			window.removeEventListener('resize', onResize);
-			window.removeEventListener('orientationchange', onResize);
-		};
-	}, []);
-	return size;
-}
-
 function previewLabelFor(overrides: UnlockOverrides): string | null {
 	const parts: string[] = [];
 	if (overrides.date) {
@@ -122,9 +114,17 @@ export function AdventCalendar({ onStage, onReady }: AdventCalendarProps) {
 	const reducedMotion = usePrefersReducedMotion();
 	const audio = useAdventAudio();
 	const playSfx = audio.play;
-	const viewport = useViewportSize();
+	const viewport = useVisibleViewport();
 	const layout = computeSheetLayout(viewport.width, viewport.height);
 	const sideWidth = sideSheetWidth(viewport.width);
+	const sheetMetrics = useMemo(
+		() => bottomSheetMetrics(viewport.height, viewport.safeTop),
+		[viewport.height, viewport.safeTop],
+	);
+	const safeTopRef = useRef(viewport.safeTop);
+	useLayoutEffect(() => {
+		safeTopRef.current = viewport.safeTop;
+	});
 
 	const stageRef = useRef<HTMLDivElement>(null);
 	const headerRef = useRef<HTMLElement>(null);
@@ -240,8 +240,9 @@ export function AdventCalendar({ onStage, onReady }: AdventCalendarProps) {
 			if (sheetLayout === 'side') {
 				return { x: 0, y: 0, width: width - sideSheetWidth(width), height };
 			}
-			const top = 8;
-			return { x: 0, y: top, width, height: Math.max(120, height * (1 - BOTTOM_SHEET_FRACTION) - top) };
+			// Frame the pup above the reader sheet's peek (the sheet reports its live edge while it moves).
+			const safeTop = safeTopRef.current;
+			return peekSceneRect(width, bottomSheetMetrics(height, safeTop), safeTop);
 		}
 		const headerBottom = headerRef.current?.getBoundingClientRect().bottom ?? 96;
 		const footerTop = footerRef.current?.firstElementChild
@@ -346,7 +347,7 @@ export function AdventCalendar({ onStage, onReady }: AdventCalendarProps) {
 	// Re-frame when overlays or the viewport change size.
 	useEffect(() => {
 		sceneRef.current?.refreshLayout();
-	}, [viewport.width, viewport.height, layout, hintDismissed, season.phase]);
+	}, [viewport.width, viewport.height, viewport.safeTop, layout, hintDismissed, season.phase]);
 
 	useEffect(() => () => window.clearTimeout(toastTimerRef.current), []);
 
@@ -362,7 +363,9 @@ export function AdventCalendar({ onStage, onReady }: AdventCalendarProps) {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [sheetOpen, playSfx]);
 
-	const showPupHint = !pupHintSeen && focused && graphics === 'ready';
+	/** The phone reader sheet is pulled up over the pup. */
+	const [sheetExpanded, setSheetExpanded] = useState(false);
+	const showPupHint = !pupHintSeen && focused && graphics === 'ready' && !sheetExpanded;
 	const pupHintShownRef = useRef(false);
 	useEffect(() => {
 		if (showPupHint) {
@@ -389,6 +392,7 @@ export function AdventCalendar({ onStage, onReady }: AdventCalendarProps) {
 		(event: PointerEvent) => sceneRef.current?.hitTestDog(event.clientX, event.clientY) ?? false,
 		[],
 	);
+	const handleSheetCover = useCallback((top: number | null) => sceneRef.current?.setSheetCover(top), []);
 
 	const activeEntry = activeDay === null ? null : ADVENT_DAYS[activeDay - 1] ?? null;
 	const neighbors = activeDay === null ? { prev: null, next: null } : neighborDays(season, activeDay);
@@ -463,6 +467,7 @@ export function AdventCalendar({ onStage, onReady }: AdventCalendarProps) {
 				open={sheetOpen}
 				layout={layout}
 				sideWidth={sideWidth}
+				sheetMetrics={sheetMetrics}
 				prevDay={neighbors.prev}
 				nextDay={neighbors.next}
 				reducedMotion={reducedMotion}
@@ -471,6 +476,8 @@ export function AdventCalendar({ onStage, onReady }: AdventCalendarProps) {
 				pupAnnouncement={pupAnnouncement}
 				sound={soundControl}
 				isPupPointer={isPupPointer}
+				onSheetCover={handleSheetCover}
+				onExpandedChange={setSheetExpanded}
 			/>
 
 			<DayListDialog

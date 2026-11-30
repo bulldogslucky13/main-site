@@ -74,6 +74,11 @@ export interface AdventScene {
 	setReducedMotion(reduced: boolean): void;
 	/** Re-read view rects (call when overlays change size). */
 	refreshLayout(): void;
+	/**
+	 * Live top edge (CSS px) of the reader sheet while it covers the focused view, or null when it is gone. Cheap
+	 * enough to call on every animation frame of a sheet drag.
+	 */
+	setSheetCover(top: number | null): void;
 	dispose(): void;
 }
 
@@ -595,6 +600,9 @@ export async function createAdventScene(options: AdventSceneOptions, build: Adve
 			},
 			refreshLayout() {
 				rig.setFocus(focusedDay, viewRect(), !motion);
+			},
+			setSheetCover(top) {
+				rig.setCoverTop(top);
 			},
 			dispose() {
 				disposed = true;

@@ -1,11 +1,12 @@
 import { Close, Content, Description, Overlay, Portal, Root, Title } from '@radix-ui/react-dialog';
-import { AnimatePresence, motion, useDragControls } from 'framer-motion';
-import { useEffect, useRef } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
-import { BOTTOM_SHEET_FRACTION, SheetLayout } from '~/client/domains/advent/lib/sheet-layout';
+import { AnimatePresence, motion, useTransform } from 'framer-motion';
+import { useEffect, useId, useRef } from 'react';
+import type { BottomSheetMetrics, SheetLayout } from '~/client/domains/advent/lib/sheet-layout';
 import { formatDecemberDay } from '~/client/domains/advent/lib/unlock';
+import { useSheetDetents } from '~/client/domains/advent/lib/use-sheet-detents';
 import type { AdventDay } from '~/client/domains/advent/types';
 import { Divider, HollySprig } from '~/client/domains/advent/ui/ornaments';
+import { PawGlyph } from '~/client/domains/advent/ui/overlays';
 import { PassageSection } from '~/client/domains/advent/ui/passage-section';
 import { FloatingSoundToggle, SoundControl } from '~/client/domains/advent/ui/sound-toggle';
 
@@ -17,6 +18,8 @@ export interface ReaderSheetProps {
 	open: boolean;
 	layout: SheetLayout;
 	sideWidth: number;
+	/** Pixel sizes of the phone bottom sheet, measured from the visible viewport. */
+	sheetMetrics: BottomSheetMetrics;
 	prevDay: number | null;
 	nextDay: number | null;
 	reducedMotion: boolean;
@@ -27,6 +30,10 @@ export interface ReaderSheetProps {
 	sound: SoundControl | null;
 	/** Pointer presses on the pup must not dismiss the sheet. */
 	isPupPointer(event: PointerEvent): boolean;
+	/** Live top edge of the phone sheet (px from the top of the screen) as it moves, or null once it has gone. */
+	onSheetCover?(top: number | null): void;
+	/** The phone sheet was pulled up over the pup (true) or let back down to its peek (false). */
+	onExpandedChange?(expanded: boolean): void;
 }
 
 const PLAN_NAME = 'Old Time Christmas: Old Testament Promises Kept';
@@ -70,6 +77,7 @@ export function ReaderSheet({
 	open,
 	layout,
 	sideWidth,
+	sheetMetrics,
 	prevDay,
 	nextDay,
 	reducedMotion,
@@ -78,28 +86,53 @@ export function ReaderSheet({
 	pupAnnouncement,
 	sound,
 	isPupPointer,
+	onSheetCover,
+	onExpandedChange,
 }: ReaderSheetProps) {
-	const dragControls = useDragControls();
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const titleRef = useRef<HTMLHeadingElement>(null);
+	const handleRef = useRef<HTMLButtonElement>(null);
+	const scrollId = useId();
 	const dayNumber = day?.day ?? null;
+	const isOpen = open && day !== null;
+	const isBottom = layout === 'bottom';
+
+	const sheet = useSheetDetents({
+		enabled: isOpen && isBottom,
+		metrics: sheetMetrics,
+		reducedMotion,
+		dayKey: dayNumber,
+		onDismiss: onClose,
+		onCover: onSheetCover,
+	});
+	const expanded = isOpen && isBottom && sheet.detent === 'full';
+	useEffect(() => {
+		onExpandedChange?.(expanded);
+	}, [expanded, onExpandedChange]);
+	// The "see the pup" pill fades in as the sheet nears the top.
+	const pillOpacity = useTransform(sheet.y, [0, Math.max(1, sheetMetrics.peekOffset * 0.5)], [1, 0]);
 
 	useEffect(() => {
 		scrollRef.current?.scrollTo({ top: 0 });
 	}, [dayNumber]);
 
-	const isBottom = layout === 'bottom';
-	const startDrag = (event: ReactPointerEvent) => {
-		if (isBottom) {
-			dragControls.start(event);
-		}
+	const setScrollElement = (element: HTMLDivElement | null) => {
+		scrollRef.current = element;
+		sheet.scrollRef(element);
 	};
+
+	const showPup = () => {
+		// The pill goes inert at the peek, so hand focus to the sheet's handle (now "Read more") first.
+		handleRef.current?.focus({ preventScroll: true });
+		sheet.snapTo('peek');
+	};
+
 	const sheetTransition = reducedMotion
 		? { duration: 0.01 }
 		: { type: 'spring' as const, damping: 32, stiffness: 300, mass: 0.9 };
 
 	return (
-		<Root open={open && day !== null} onOpenChange={(next) => (next ? undefined : onClose())}>
+		<Root open={isOpen} onOpenChange={(next) => (next ? undefined : onClose())}>
 			<AnimatePresence>
 				{open && day ? (
 					<Portal forceMount>
@@ -129,6 +162,12 @@ export function ReaderSheet({
 								titleRef.current?.focus();
 							}}
 							onPointerDownOutside={(event) => {
+								// Expanded, a tap on the sliver of scene above the sheet brings the pup back into view.
+								if (expanded) {
+									event.preventDefault();
+									sheet.snapTo('peek');
+									return;
+								}
 								if (isPupPointer(event.detail.originalEvent)) {
 									event.preventDefault();
 								}
@@ -140,33 +179,50 @@ export function ReaderSheet({
 							  from assistive tech while the sheet is open.
 							*/}
 							<div className="fixed inset-0 z-50 focus:outline-hidden" style={{ pointerEvents: 'none' }}>
+								{isBottom ? (
+									<motion.button
+										key="advent-see-pup"
+										type="button"
+										onClick={showPup}
+										// Only usable while the sheet covers the pup; it fades in as the sheet rises.
+										inert={!expanded}
+										aria-controls={scrollId}
+										className="fixed left-4 z-[60] flex min-h-[44px] items-center gap-2 rounded-full bg-[#0b1638]/75 pl-3 pr-4 text-[14px] font-semibold text-[#fff6e3] ring-1 ring-[#f3d68a]/50 backdrop-blur transition-colors hover:bg-[#13214d]/85 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#f3d68a] sm:left-6"
+										style={{
+											top: 'calc(env(safe-area-inset-top, 0px) + 14px)',
+											opacity: pillOpacity,
+											pointerEvents: expanded ? 'auto' : 'none',
+										}}
+										exit={{ opacity: 0, transition: { duration: reducedMotion ? 0 : 0.15 } }}
+									>
+										<PawGlyph className="h-4 w-4 text-[#f3d68a]" />
+										See the pup
+									</motion.button>
+								) : null}
 								<motion.div
 									key="advent-reader"
+									ref={isBottom ? sheet.sheetRef : undefined}
 									className={`pointer-events-auto fixed z-50 flex flex-col overflow-hidden bg-[#fbf6ec] text-[#2a1d16] shadow-[0_-12px_50px_rgba(0,0,0,0.45)] focus:outline-hidden ${
 										isBottom
 											? 'inset-x-0 bottom-0 mx-auto max-w-2xl rounded-t-[28px]'
 											: 'bottom-0 right-0 top-0 rounded-l-[28px]'
 									}`}
 									style={
-										// `clip` (unlike `hidden`) cannot be scrolled by focus or scrollIntoView.
+										// `clip` (unlike `hidden`) cannot be scrolled by focus or scrollIntoView. The phone sheet is
+										// sized in px from the visible viewport and moved between its detents by `y`.
 										isBottom
-											? { height: `${Math.round(BOTTOM_SHEET_FRACTION * 100)}vh`, overflow: 'clip' }
+											? {
+													height: sheetMetrics.fullHeight,
+													overflow: 'clip',
+													y: sheet.y,
+													overscrollBehavior: 'contain',
+												}
 											: { width: sideWidth, overflow: 'clip' }
 									}
-									initial={isBottom ? { y: '100%' } : { x: '100%' }}
-									animate={isBottom ? { y: 0 } : { x: 0 }}
-									exit={isBottom ? { y: '100%' } : { x: '100%' }}
+									initial={isBottom ? false : { x: '100%' }}
+									animate={isBottom ? undefined : { x: 0 }}
+									exit={isBottom ? { y: sheet.hiddenY } : { x: '100%' }}
 									transition={sheetTransition}
-									drag={isBottom ? 'y' : false}
-									dragControls={dragControls}
-									dragListener={false}
-									dragConstraints={{ top: 0, bottom: 0 }}
-									dragElastic={{ top: 0, bottom: 0.8 }}
-									onDragEnd={(_event, info) => {
-										if (info.offset.y > 110 || info.velocity.y > 650) {
-											onClose();
-										}
-									}}
 								>
 									{/* Candy-stripe and gold trim along the top edge. */}
 									<div
@@ -178,11 +234,28 @@ export function ReaderSheet({
 										}}
 									/>
 									<div
-										className={`relative shrink-0 px-6 pb-3 pt-2 ${isBottom ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
-										onPointerDown={startDrag}
+										className={`relative shrink-0 px-6 pb-3 ${
+											isBottom ? 'cursor-grab touch-none select-none pt-0 active:cursor-grabbing' : 'pt-2'
+										}`}
+										onPointerDown={isBottom ? sheet.onHeaderPointerDown : undefined}
 									>
 										{isBottom ? (
-											<div className="mx-auto mb-1.5 h-1.5 w-11 rounded-full bg-[#d8c6a4]" aria-hidden="true" />
+											// The grabber is a real button: tap (or Enter) to switch between watching the pup and reading.
+											<button
+												ref={handleRef}
+												type="button"
+												onClick={sheet.toggle}
+												aria-expanded={expanded}
+												aria-controls={scrollId}
+												aria-label={expanded ? 'Show the pup' : 'Read more'}
+												title={expanded ? 'Show the pup' : 'Read more'}
+												className="group relative mx-auto flex h-7 w-32 items-center justify-center rounded-full focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#b8862f] before:absolute before:-inset-x-2 before:-top-2 before:-bottom-1 before:content-['']"
+											>
+												<span
+													className="h-1.5 w-11 rounded-full bg-[#d8c6a4] transition-colors group-hover:bg-[#bfa77c]"
+													aria-hidden="true"
+												/>
+											</button>
 										) : (
 											<div className="h-3" aria-hidden="true" />
 										)}
@@ -226,8 +299,12 @@ export function ReaderSheet({
 									</div>
 
 									<div
-										ref={scrollRef}
-										className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6"
+										ref={setScrollElement}
+										id={scrollId}
+										className={`min-h-0 flex-1 overscroll-contain px-6 ${
+											// At its peek the phone sheet's text does not scroll: dragging it pulls the sheet up instead.
+											isBottom && !expanded ? 'overflow-y-hidden' : 'overflow-y-auto'
+										}`}
 										style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 28px)' }}
 									>
 										<div className="h-px w-full bg-gradient-to-r from-transparent via-[#d9b36a] to-transparent" />
