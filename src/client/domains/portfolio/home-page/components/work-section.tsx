@@ -38,6 +38,8 @@ export const WorkSection: FC = () => (
 			<ul className={`mt-12 border-t ${rule}`}>
 				{projects.map((project) => {
 					const Row = project.href ? 'a' : 'div';
+					// The arrow stays with the last word when a long name wraps.
+					const split = project.name.lastIndexOf(' ') + 1;
 					return (
 						<li key={project.name} className={`border-b ${rule}`}>
 							<Row
@@ -47,15 +49,18 @@ export const WorkSection: FC = () => (
 								<span className="pt-2 font-mono text-xs uppercase tracking-[0.15em] text-stone">{project.when}</span>
 								<div>
 									<h3 className="font-display text-3xl font-semibold">
-										{project.name}
-										{project.href && (
-											<span
-												className="ml-2 inline-block text-xl transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
-												aria-hidden="true"
-											>
-												↗
-											</span>
-										)}
+										{project.name.slice(0, split)}
+										<span className="whitespace-nowrap">
+											{project.name.slice(split)}
+											{project.href && (
+												<span
+													className="ml-2 inline-block text-xl transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+													aria-hidden="true"
+												>
+													↗
+												</span>
+											)}
+										</span>
 									</h3>
 									<p className="mt-1 font-mono text-xs uppercase tracking-[0.15em] text-umber dark:text-dim">
 										{project.role}

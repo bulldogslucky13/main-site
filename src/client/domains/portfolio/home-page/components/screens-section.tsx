@@ -1,6 +1,7 @@
 import { motion, Variants } from 'framer-motion';
 import Image from 'next/image';
 import React, { FC } from 'react';
+import { DOOR_BEAT, DoorOpens } from '~/client/domains/portfolio/home-page/components/door-opens';
 import { Screen, screens } from '~/client/domains/portfolio/home-page/content';
 import { EASE, INSTANT, useReveal } from '~/client/domains/portfolio/home-page/hooks/use-reveal';
 
@@ -13,7 +14,8 @@ const PHONE = { width: 780, height: 1688 };
 
 /**
  * Each part moves the way the thing it draws would. The window opens, the address gets typed, the page loads, the
- * phone is set down beside it from its own side, and then the caption says what you are looking at.
+ * phone is set down beside it from its own side, and then the caption says what you are looking at. A screen with a
+ * door opens it once the page has loaded, and the phone and caption wait for it (`wait`, in seconds).
  */
 const AT = { window: 0, address: 0.35, page: 0.8, phone: 0.95, caption: 1.2 };
 
@@ -32,20 +34,22 @@ const pageLoads: Variants = {
 	shown: { opacity: 1, transition: { delay: AT.page, duration: 0.45, ease: 'easeOut' } },
 };
 
-/** `custom` is the side the phone sits on: -1 for left, 1 for right. */
+/** `side` is where the phone sits: -1 for left, 1 for right. */
+type Cue = { side: number; wait: number };
+
 const phoneSetDown: Variants = {
-	hidden: (side: number) => ({ opacity: 0, x: side * 56, rotate: side * 7, transition: INSTANT }),
-	shown: {
+	hidden: ({ side }: Cue) => ({ opacity: 0, x: side * 56, rotate: side * 7, transition: INSTANT }),
+	shown: ({ wait }: Cue) => ({
 		opacity: 1,
 		x: 0,
 		rotate: 0,
-		transition: { delay: AT.phone, type: 'spring', stiffness: 170, damping: 19 },
-	},
+		transition: { delay: AT.phone + wait, type: 'spring', stiffness: 170, damping: 19 },
+	}),
 };
 
 const captionFollows: Variants = {
 	hidden: { transition: INSTANT },
-	shown: { transition: { delayChildren: AT.caption, staggerChildren: 0.09 } },
+	shown: ({ wait }: Pick<Cue, 'wait'>) => ({ transition: { delayChildren: AT.caption + wait, staggerChildren: 0.09 } }),
 };
 
 const captionLine: Variants = {
@@ -70,7 +74,7 @@ const BrowserFrame: FC<{ screen: Screen }> = ({ screen }) => (
 				{screen.url}
 			</motion.span>
 		</div>
-		<motion.div variants={pageLoads}>
+		<motion.div variants={pageLoads} className="relative">
 			<Image
 				src={screen.wide.src}
 				alt={screen.wide.alt}
@@ -79,6 +83,7 @@ const BrowserFrame: FC<{ screen: Screen }> = ({ screen }) => (
 				sizes="(min-width: 1024px) 600px, 86vw"
 				className="block h-auto w-full"
 			/>
+			{screen.door && <DoorOpens reveal={screen.door} />}
 		</motion.div>
 	</div>
 );
@@ -102,6 +107,7 @@ const ScreenFigure: FC<{ screen: Screen; index: number }> = ({ screen, index }) 
 	const { ref, pose } = useReveal<HTMLLIElement>();
 	/** Phone on the left for even rows, right for odd; on desktop the caption takes the other side. */
 	const phoneLeft = index % 2 === 0;
+	const wait = screen.door ? DOOR_BEAT : 0;
 
 	return (
 		<li ref={ref} className={`border-b py-10 sm:py-14 ${rule}`}>
@@ -117,7 +123,7 @@ const ScreenFigure: FC<{ screen: Screen; index: number }> = ({ screen, index }) 
 					</motion.div>
 					<motion.div
 						variants={phoneSetDown}
-						custom={phoneLeft ? -1 : 1}
+						custom={{ side: phoneLeft ? -1 : 1, wait }}
 						className={`absolute bottom-0 w-[26%] sm:w-[22%] ${phoneLeft ? 'left-0' : 'right-0'}`}
 					>
 						<PhoneFrame screen={screen} />
@@ -126,6 +132,7 @@ const ScreenFigure: FC<{ screen: Screen; index: number }> = ({ screen, index }) 
 
 				<motion.figcaption
 					variants={captionFollows}
+					custom={{ wait }}
 					className={`lg:col-span-4 lg:pb-[3%] ${phoneLeft ? '' : 'lg:order-first'}`}
 				>
 					<motion.div variants={captionLine} className="flex items-baseline gap-4">
