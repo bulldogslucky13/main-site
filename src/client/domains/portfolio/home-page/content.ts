@@ -1,3 +1,5 @@
+import { DetailKey } from '~/client/domains/portfolio/home-page/components/details/types';
+
 export const links = {
 	github: 'https://github.com/bulldogslucky13',
 	linkedin: 'https://linkedin.com/in/cameron-bristol-940264186',
@@ -95,31 +97,6 @@ export type Shot = {
 	alt: string;
 };
 
-/** A rectangle on the wide screenshot, in percent of its width (left, width) and height (top, height). */
-export type Box = {
-	left: number;
-	top: number;
-	width: number;
-	height: number;
-};
-
-/**
- * A door on the wide screenshot that swings open once the page has loaded. `wide` itself shows the door already open,
- * so that is what renders without JS and with reduced motion; both crops come from a second frame shot with the same
- * camera while the door was still shut.
- */
-export type DoorReveal = {
-	/** The closed door, hinged on its left edge. */
-	door: { src: string; box: Box };
-	/**
-	 * The doorway before it opened (feathered PNG, open cubby inside): covers where `wide` draws the open door, and
-	 * today's glow around it, until the swing gets there.
-	 */
-	doorway: { src: string; box: Box };
-	/** The 3D camera's focal length (percent of the image width) and where its axis meets the image (percent). */
-	camera: { focal: number; x: number; y: number };
-};
-
 export type Screen = {
 	name: string;
 	href?: string;
@@ -130,7 +107,8 @@ export type Screen = {
 	wide: Shot;
 	/** 780x1688, raw screen content with no device chrome. */
 	phone: Shot;
-	door?: DoorReveal;
+	/** The screen's signature detail, played once the figure is revealed. */
+	detail?: DetailKey;
 };
 
 export const screens: Screen[] = [
@@ -148,6 +126,7 @@ export const screens: Screen[] = [
 			src: '/work/web/holy-nudge-phone.jpg',
 			alt: 'Holy Nudge on a phone: a leader’s list greets them by name, says three students would love to hear from them, and shows a card for each student with how many days overdue',
 		},
+		detail: 'nudge',
 	},
 	{
 		name: 'Advent Calendar',
@@ -163,12 +142,7 @@ export const screens: Screen[] = [
 			src: '/work/web/advent-phone.jpg',
 			alt: 'The Advent calendar on a phone: the December 24 dachshund sits in its open cubby in a turban and purple cape beside a gold gift, under a star, above a reader sheet for Star and Wise Men with its passages from Matthew 2',
 		},
-		// Shot at 1280x800 CSS px with the scene drawn 1.3x closer: a 32° field of view, framed below the title.
-		door: {
-			door: { src: '/work/web/advent-door.png', box: { left: 34.25, top: 61.2, width: 5.125, height: 9.5 } },
-			doorway: { src: '/work/web/advent-doorway.png', box: { left: 30.25, top: 56.2, width: 12.75, height: 20 } },
-			camera: { focal: 141.67, x: 50, y: 53.67 },
-		},
+		detail: 'door',
 	},
 	{
 		name: 'Dogleg',
@@ -183,6 +157,7 @@ export const screens: Screen[] = [
 			src: '/work/web/dogleg-phone.jpg',
 			alt: 'Dogleg on a phone: a 33-foot putt on the green, with Lag, Roll It and Charge options and the make and three-putt odds for each',
 		},
+		detail: 'shot',
 	},
 	{
 		name: 'Loaves & Lists',
@@ -197,6 +172,7 @@ export const screens: Screen[] = [
 			src: '/work/web/loaves-phone.jpg',
 			alt: 'Loaves & Lists on a phone: a grocery list for one store, grouped by aisle in walking order, with quantities on each item',
 		},
+		detail: 'check',
 	},
 ];
 
