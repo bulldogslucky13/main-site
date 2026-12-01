@@ -1,7 +1,8 @@
 import { motion, Variants } from 'framer-motion';
 import Image from 'next/image';
 import React, { FC } from 'react';
-import { DOOR_BEAT, DoorOpens } from '~/client/domains/portfolio/home-page/components/door-opens';
+import { details } from '~/client/domains/portfolio/home-page/components/details';
+import { Detail, DetailTiming } from '~/client/domains/portfolio/home-page/components/details/types';
 import { Screen, screens } from '~/client/domains/portfolio/home-page/content';
 import { EASE, INSTANT, useReveal } from '~/client/domains/portfolio/home-page/hooks/use-reveal';
 
@@ -12,12 +13,19 @@ const shadow = 'shadow-[0_10px_30px_-10px_rgba(22,18,15,0.45)]';
 const WIDE = { width: 1600, height: 1000 };
 const PHONE = { width: 780, height: 1688 };
 
+/** A detail's layer over a screenshot: decorative, and a size container so it can draw in `cqw` and percent. */
+const layer = 'pointer-events-none absolute inset-0 [container-type:size]';
+
 /**
  * Each part moves the way the thing it draws would. The window opens, the address gets typed, the page loads, the
- * phone is set down beside it from its own side, and then the caption says what you are looking at. A screen with a
- * door opens it once the page has loaded, and the phone and caption wait for it (`wait`, in seconds).
+ * phone is set down beside it from its own side, and then the caption says what you are looking at. A screen's
+ * signature detail (see `details/types.ts`) plays after the page loads or after the phone lands, and whatever comes
+ * after it waits for its beat (`wait`, in seconds).
  */
 const AT = { window: 0, address: 0.35, page: 0.8, phone: 0.95, caption: 1.2 };
+/** How long the page takes to fade in, and roughly how long the phone's spring takes to settle. */
+const PAGE_FADE = 0.45;
+const PHONE_SETTLE = 0.5;
 
 const windowOpens: Variants = {
 	hidden: { opacity: 0, scale: 0.94, y: 20, transition: INSTANT },
@@ -31,7 +39,7 @@ const addressTypes: Variants = {
 
 const pageLoads: Variants = {
 	hidden: { opacity: 0, transition: INSTANT },
-	shown: { opacity: 1, transition: { delay: AT.page, duration: 0.45, ease: 'easeOut' } },
+	shown: { opacity: 1, transition: { delay: AT.page, duration: PAGE_FADE, ease: 'easeOut' } },
 };
 
 /** `side` is where the phone sits: -1 for left, 1 for right. */
@@ -57,7 +65,9 @@ const captionLine: Variants = {
 	shown: { opacity: 1, y: 0, transition: { duration: 0.5, ease: EASE } },
 };
 
-const BrowserFrame: FC<{ screen: Screen }> = ({ screen }) => (
+type FrameProps = { screen: Screen; detail?: Detail; timing: DetailTiming };
+
+const BrowserFrame: FC<FrameProps> = ({ screen, detail, timing }) => (
 	<div
 		className={`overflow-hidden rounded-md border bg-parchment dark:bg-ink ${rule} ${shadow} dark:shadow-[0_10px_30px_-10px_rgba(0,0,0,0.7)]`}
 	>
@@ -83,23 +93,34 @@ const BrowserFrame: FC<{ screen: Screen }> = ({ screen }) => (
 				sizes="(min-width: 1024px) 600px, 86vw"
 				className="block h-auto w-full"
 			/>
-			{screen.door && <DoorOpens reveal={screen.door} />}
+			{detail?.Wide && (
+				<div aria-hidden="true" className={layer}>
+					<detail.Wide timing={timing} />
+				</div>
+			)}
 		</motion.div>
 	</div>
 );
 
-const PhoneFrame: FC<{ screen: Screen }> = ({ screen }) => (
+const PhoneFrame: FC<FrameProps> = ({ screen, detail, timing }) => (
 	<div
 		className={`rounded-[12px] bg-ink p-[4%] ring-1 ring-ink/20 sm:rounded-[20px] lg:rounded-[22px] dark:bg-[#0d0b09] dark:ring-parchment/20 ${shadow} dark:shadow-[0_10px_30px_-10px_rgba(0,0,0,0.7)]`}
 	>
-		<Image
-			src={screen.phone.src}
-			alt={screen.phone.alt}
-			width={PHONE.width}
-			height={PHONE.height}
-			sizes="(min-width: 1024px) 150px, 26vw"
-			className="block h-auto w-full rounded-[9px] sm:rounded-[15px] lg:rounded-[17px]"
-		/>
+		<div className="relative overflow-hidden rounded-[9px] sm:rounded-[15px] lg:rounded-[17px]">
+			<Image
+				src={screen.phone.src}
+				alt={screen.phone.alt}
+				width={PHONE.width}
+				height={PHONE.height}
+				sizes="(min-width: 1024px) 150px, 26vw"
+				className="block h-auto w-full rounded-[9px] sm:rounded-[15px] lg:rounded-[17px]"
+			/>
+			{detail?.Phone && (
+				<div aria-hidden="true" className={layer}>
+					<detail.Phone timing={timing} />
+				</div>
+			)}
+		</div>
 	</div>
 );
 
@@ -107,7 +128,12 @@ const ScreenFigure: FC<{ screen: Screen; index: number }> = ({ screen, index }) 
 	const { ref, pose } = useReveal<HTMLLIElement>();
 	/** Phone on the left for even rows, right for odd; on desktop the caption takes the other side. */
 	const phoneLeft = index % 2 === 0;
-	const wait = screen.door ? DOOR_BEAT : 0;
+	const detail = screen.detail ? details[screen.detail] : undefined;
+	/** The caption always waits for the detail; the phone only when the detail plays before it. */
+	const wait = detail?.beat ?? 0;
+	const phoneWait = detail && (detail.after ?? 'page') === 'page' ? wait : 0;
+	const timing: DetailTiming = { pageLoaded: AT.page + PAGE_FADE, phoneLanded: AT.phone + phoneWait + PHONE_SETTLE };
+	const phone = <PhoneFrame screen={screen} detail={detail} timing={timing} />;
 
 	return (
 		<li ref={ref} className={`border-b py-10 sm:py-14 ${rule}`}>
@@ -119,14 +145,14 @@ const ScreenFigure: FC<{ screen: Screen; index: number }> = ({ screen, index }) 
 						style={{ transformOrigin: '50% 100%' }}
 						className={`w-[86%] ${phoneLeft ? 'ml-auto' : ''}`}
 					>
-						<BrowserFrame screen={screen} />
+						<BrowserFrame screen={screen} detail={detail} timing={timing} />
 					</motion.div>
 					<motion.div
 						variants={phoneSetDown}
-						custom={{ side: phoneLeft ? -1 : 1, wait }}
+						custom={{ side: phoneLeft ? -1 : 1, wait: phoneWait }}
 						className={`absolute bottom-0 w-[26%] sm:w-[22%] ${phoneLeft ? 'left-0' : 'right-0'}`}
 					>
-						<PhoneFrame screen={screen} />
+						{detail?.PhoneWrap ? <detail.PhoneWrap timing={timing}>{phone}</detail.PhoneWrap> : phone}
 					</motion.div>
 				</div>
 
