@@ -157,10 +157,10 @@ function drawControls(i) {
   const done = day.mark.done.includes(i);
   const single = parts[i].length === 1;
   $(`tabs${i}`).replaceChildren(...parts[i].map((part, n) => {
-    const noted = notesOn(i, n).length > 0;
-    const tab = el(single ? 'span' : 'button', { className: `tab${n === at[i] ? ' on' : n < at[i] || done ? ' past' : ''}${noted ? ' noted' : ''}`, textContent: part.chapter });
+    const read = done || n < at[i];
+    const tab = el(single ? 'span' : 'button', { className: `tab${n === at[i] ? ' on' : ''}${read ? ' past' : ''}`, textContent: part.chapter });
     if (!single) {
-      tab.ariaLabel = `${chapterName(i, n)}${noted ? ', has a note' : ''}`;
+      tab.ariaLabel = `${chapterName(i, n)}${read ? ', read' : ''}`;
       if (n === at[i]) tab.setAttribute('aria-current', 'true');
       tab.onclick = () => turn(i, n);
     }
