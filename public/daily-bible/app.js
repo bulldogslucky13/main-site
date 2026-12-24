@@ -1,4 +1,5 @@
 import { blockFor, inReading, isComplete, parsePassage, parseRef, partFor, partsOf } from './parse.js';
+import { findRefs, isShort, subjectOf } from './refs.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -42,21 +43,33 @@ function noteNode(note) {
   const ref = parseRef(note.ref);
   const box = el('aside', { className: 'note' });
   const [first, ...rest] = note.text.split(/\n+/);
-  box.append(el('p', {}, el('b', { className: 'n', textContent: ref ? `${ref.chapter}:${ref.verse} ` : `${note.ref} ` }), el('b', { textContent: `${note.heading} ` }), first));
+  box.append(el('p', {}, el('b', { className: 'n', textContent: ref ? `${ref.chapter}:${ref.verse} ` : `${note.ref} ` }), el('b', { textContent: `${note.heading} ` }), ...linked(first, ref)));
   for (const p of rest) {
     const [, phrase, text] = /^\*\*(.+?)\*\*\s*(.*)$/.exec(p) || [null, '', p];
-    box.append(phrase ? el('p', {}, el('b', { textContent: `${phrase} ` }), text) : el('p', { textContent: text }));
+    box.append(phrase ? el('p', {}, el('b', { textContent: `${phrase} ` }), ...linked(text, ref)) : el('p', {}, ...linked(text, ref)));
   }
   return box;
 }
 
 const notesOn = (i, part) => shownNotes().notes.filter((n) => inReading(n, day.readings[i]) && partFor(parts[i], parseRef(n.ref).chapter) === part);
 
+/** A paragraph or stanza of Scripture. `number` draws a verse number. */
+function blockNode(block, number) {
+  const p = el('p');
+  for (const line of block.lines) {
+    const target = block.poetry ? el('span', { className: 'line' }) : p;
+    for (const part of line.parts) target.append(part.verse ? number(part) : part.text);
+    if (target !== p) { target.style.display = 'block'; target.style.setProperty('--i', line.indent); p.append(target); }
+  }
+  return p;
+}
+
 function drawText(i) {
   const box = $(`text${i}`);
   const ref = day.readings[i];
   const state = texts[i];
   const notes = notesOn(i, at[i]);
+  if (card && box.contains(card.link)) closeCard();
   box.replaceChildren();
   if (!state) {
     box.append(el('p', { className: 'status', textContent: 'Loading…' }));
@@ -79,17 +92,10 @@ function drawText(i) {
   }
   for (const n of byBlock.get(-1) || []) box.append(noteNode(n));
   blocks.forEach((block, b) => {
-    const p = el('p');
-    for (const line of block.lines) {
-      const target = block.poetry ? el('span', { className: 'line' }) : p;
-      for (const part of line.parts) {
-        if (part.verse) {
-          const start = part.verse === 1;
-          target.append(el('span', { className: `v${start ? ' ch' : ''}${noted.has(`${part.chapter}:${part.verse}`) ? ' has' : ''}`, textContent: start ? part.chapter : part.verse }));
-        } else target.append(part.text);
-      }
-      if (target !== p) { target.style.display = 'block'; target.style.setProperty('--i', line.indent); p.append(target); }
-    }
+    const p = blockNode(block, (part) => {
+      const start = part.verse === 1;
+      return el('span', { className: `v${start ? ' ch' : ''}${noted.has(`${part.chapter}:${part.verse}`) ? ' has' : ''}`, textContent: start ? part.chapter : part.verse });
+    });
     box.append(p, ...(byBlock.get(b) || []).map(noteNode));
   });
   if (at[i] === parts[i].length - 1 && !isComplete(blocks, ref)) {
@@ -212,6 +218,7 @@ function sheetOfNow() {
 let turning = false;
 async function turnPage(i, part) {
   if (turning) return;
+  closeCard();
   if (still()) { turn(i, part, true); return; }
   turning = true;
   const forward = part > at[i];
@@ -380,10 +387,11 @@ function missingReason() {
 function drawAfter() {
   const { notes, qa } = shownNotes();
   const box = $('after');
+  if (card && box.contains(card.link)) closeCard();
   box.replaceChildren();
   const strays = notes.filter((n) => !day.readings.some((r) => inReading(n, r)));
   if (strays.length) box.append(el('section', {}, el('h2', { textContent: 'Other notes' }), ...strays.map((n) => { const x = noteNode(n); x.prepend(el('p', { textContent: n.ref })); return x; })));
-  if (qa) box.append(el('section', { className: 'qa' }, el('h2', { textContent: qa.title }), ...qa.text.split(/\n+/).map((p) => el('p', { textContent: p }))));
+  if (qa) box.append(el('section', { className: 'qa' }, el('h2', { textContent: qa.title }), ...qa.text.split(/\n+/).map((p) => el('p', {}, ...linked(p, subjectOf(qa.title, qa.text))))));
   if (!day.readings.length) return;
 
   const tools = el('div', { className: 'tools' });
@@ -421,6 +429,7 @@ function saveMark(d, mark) {
 async function show(next, keepScroll) {
   date = next;
   const mine = ++token;
+  closeCard();
   texts = [];
   const d = fromIso(date);
   const now = new Date();
@@ -441,6 +450,115 @@ async function show(next, keepScroll) {
     $('main').replaceChildren(el('p', { className: 'error', textContent: error.message }), el('button', { textContent: 'Try again', onclick: () => show(date) }));
   }
 }
+
+/* ---------- Cross references: hover or tap to see the verses ---------- */
+
+/** Text with each Bible reference made into a link that opens a card. Without the card, it is a plain link to esv.org. */
+function linked(text, here) {
+  const out = [];
+  let at = 0;
+  for (const { start, end, ref } of findRefs(text, here || {})) {
+    const link = el('a', { href: esvLink(ref), textContent: text.slice(start, end) });
+    if (isShort(ref)) {
+      link.className = 'xref';
+      link.dataset.ref = ref;
+      link.setAttribute('aria-haspopup', 'dialog');
+    }
+    out.push(text.slice(at, start), link);
+    at = end;
+  }
+  return [...out, text.slice(at)];
+}
+
+const looked = new Map(); // The last few verses looked up, in memory only.
+function lookUp(ref) {
+  if (!looked.has(ref)) {
+    looked.set(ref, api(`verses?ref=${encodeURIComponent(ref)}`).catch((error) => { looked.delete(ref); throw error; }));
+    if (looked.size > 25) looked.delete(looked.keys().next().value);
+  }
+  return looked.get(ref);
+}
+
+let card = null; // { link, box, pinned }. Pinned by a click or tap, so it stays until closed.
+let cardTimer;
+const soon = (run, ms) => { clearTimeout(cardTimer); cardTimer = setTimeout(run, ms); };
+
+function closeCard() {
+  clearTimeout(cardTimer);
+  card?.box.remove();
+  card?.link.classList.remove('open');
+  card = null;
+}
+
+/** Puts the card under its reference, or above when there is more room there. */
+function placeCard() {
+  const { link, box } = card;
+  const spot = link.getClientRects()[0];
+  if (!spot) return closeCard();
+  const last = [...link.getClientRects()].at(-1);
+  const [above, below] = [spot.top - 20, innerHeight - last.bottom - 20];
+  const under = below >= Math.min(box.scrollHeight, 340) || below >= above;
+  box.style.maxHeight = `${Math.max(140, Math.min(340, under ? below : above))}px`;
+  box.style.left = `${scrollX + Math.max(12, Math.min(spot.left + spot.width / 2 - box.offsetWidth / 2, document.documentElement.clientWidth - box.offsetWidth - 12))}px`;
+  box.style.top = `${scrollY + (under ? last.bottom + 8 : spot.top - 8 - box.offsetHeight)}px`;
+}
+
+async function openCard(link, pinned) {
+  clearTimeout(cardTimer);
+  if (card?.link === link) { card.pinned ||= pinned; return; }
+  closeCard();
+  const { ref } = link.dataset;
+  const body = el('div', { className: 'verses' }, el('p', { className: 'status', textContent: 'Loading…' }));
+  body.setAttribute('aria-live', 'polite');
+  const box = el('div', { className: 'card' },
+    el('div', { className: 'top' }, el('h3', { textContent: ref }), el('a', { href: esvLink(ref), textContent: 'ESV' }), el('button', { textContent: '×', ariaLabel: 'Close', onclick: () => { closeCard(); link.focus({ preventScroll: true }); } })),
+    body);
+  box.setAttribute('role', 'dialog');
+  box.ariaLabel = ref;
+  box.style.setProperty('--rt', getComputedStyle(link).getPropertyValue('--rt') || 'var(--mark)');
+  box.onpointerenter = () => clearTimeout(cardTimer);
+  box.onpointerleave = (e) => { if (e.pointerType === 'mouse' && !card?.pinned) soon(closeCard, 250); };
+  const mine = { link, box, pinned };
+  card = mine;
+  link.classList.add('open');
+  document.body.append(box);
+  placeCard();
+  try {
+    const { text } = await lookUp(ref);
+    const { book, chapter } = parseRef(ref);
+    // A reference that runs into the next chapter shows the chapter there.
+    body.replaceChildren(...parsePassage(text, /:/.test(ref) ? `${book} ${chapter}:1` : `${ref}:1`).map((block) => blockNode(block, (part) => el('span', { className: 'v', textContent: part.verse === 1 ? `${part.chapter}:1` : part.verse }))));
+  } catch (error) {
+    body.replaceChildren(el('p', { className: 'error', textContent: error.message }));
+  }
+  if (card === mine) placeCard();
+}
+
+document.addEventListener('pointerover', (e) => {
+  const link = e.pointerType === 'mouse' && e.target.closest?.('.xref');
+  if (!link || (card?.pinned && card.link !== link)) return;
+  soon(() => { if (link.isConnected) openCard(link, false); }, card ? 80 : 180);
+});
+document.addEventListener('pointerout', (e) => {
+  if (e.pointerType === 'mouse' && e.target.closest?.('.xref') && !card?.pinned) soon(closeCard, 250);
+});
+document.addEventListener('click', (e) => {
+  const link = e.target.closest?.('.xref');
+  if (!link) { if (card && !card.box.contains(e.target)) closeCard(); return; }
+  if (e.metaKey || e.ctrlKey || e.shiftKey) return; // Opens esv.org in a new tab, like any link.
+  e.preventDefault();
+  if (card?.link === link && card.pinned) closeCard();
+  else openCard(link, true);
+  if (e.detail === 0) card?.box.querySelector('button').focus({ preventScroll: true }); // Opened from the keyboard.
+});
+addEventListener('resize', () => { if (card) placeCard(); });
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !card) return;
+  const { link, box } = card;
+  const inside = box.contains(document.activeElement);
+  closeCard();
+  if (inside) link.focus({ preventScroll: true });
+});
 
 /* ---------- Calendar and settings ---------- */
 

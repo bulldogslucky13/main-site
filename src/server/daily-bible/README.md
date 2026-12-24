@@ -31,6 +31,10 @@ The app gets MacArthur's in-line notes and daily question from [Grace to You's f
 - Long readings go one chapter at a time. Tap the folded page corner, swipe, or use the tabs.
 - Scrolling past the ribbon at the end of a reading marks it read. Tap the ribbon to do it yourself, or **Undo** to take it back. A quick flick past does not count.
 
+## Cross references
+
+`public/daily-bible/refs.js` finds the Bible references in MacArthur's notes. Hovering or tapping one opens a card with the ESV verses (`/api/daily-bible/verses`). References longer than about a chapter link to esv.org instead, to stay within the ESV limits.
+
 ## Online
 
 Set these in Vercel: an ESV key, `CRON_SECRET`, and the Upstash values (Vercel's Upstash integration adds them as `KV_REST_API_URL` and `KV_REST_API_TOKEN`). There is no sign-in: anyone with the address can read the page and change the progress. Search engines are told to skip it. On a phone, open the page, then Share > Add to Home Screen.
