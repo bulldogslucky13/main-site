@@ -72,7 +72,7 @@ function drawText(i) {
   if (card && box.contains(card.link)) closeCard();
   box.replaceChildren();
   if (!state) {
-    box.append(el('p', { className: 'status', textContent: 'Loading…' }));
+    box.append(bookNode('Loading'));
     return;
   }
   if (state.error) {
@@ -107,13 +107,17 @@ const esvLink = (ref) => `https://www.esv.org/${encodeURIComponent(ref.replaceAl
 
 async function loadText(i) {
   const [mine, part] = [token, at[i]];
+  const box = $(`text${i}`);
+  box.style.minHeight = `${box.offsetHeight}px`; // Holds the page still while it loads.
   texts[i] = undefined;
   drawText(i);
   let result;
   try { result = await api(`passage?date=${date}&i=${i}&part=${part}`); } catch (error) { result = { error: error.message }; }
   if (mine !== token || part !== at[i]) return;
   texts[i] = result;
+  box.style.minHeight = '';
   drawText(i);
+  $('wait').querySelector(`.b${i}`).classList.add('in');
 }
 
 /* ---------- Ribbons and chapters ---------- */
@@ -299,7 +303,7 @@ function look() {
   const now = performance.now();
   const passed = Math.min(now - lastLook, 250);
   lastLook = now;
-  if (!day || document.hidden || turning || document.querySelector('dialog[open]')) return;
+  if (!day || document.hidden || turning || document.body.classList.contains('loading') || document.querySelector('dialog[open]')) return;
   day.readings.forEach((_, i) => {
     if (held[i] || day.mark.done.includes(i) || !texts[i]?.text || at[i] !== parts[i].length - 1) return;
     const text = $(`text${i}`)?.getBoundingClientRect();
@@ -356,6 +360,46 @@ function celebrate() {
   setTimeout(() => scraps.remove(), 4000);
 }
 
+/* ---------- Loading ---------- */
+
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** The icon with a page turning, for one chapter. */
+function bookNode(label) {
+  const book = $('wait').querySelector('.book').cloneNode(true);
+  book.querySelectorAll('.b').forEach((b) => b.classList.add('in'));
+  return el('div', { className: 'mini', role: 'status', ariaLabel: label }, book);
+}
+
+let slow;
+/** Covers the readings until all of them are here. A ribbon drops into the book as each one arrives. */
+function startWait() {
+  document.body.classList.add('loading');
+  $('wait').querySelectorAll('.b').forEach((b) => b.classList.remove('in'));
+  $('waitText').textContent = `Opening ${longDate(date)}`;
+  clearTimeout(slow);
+  slow = setTimeout(() => ($('waitText').textContent = 'Still opening. This is slower than usual.'), 6000);
+}
+
+/** Waits for every reading, then briefly for the notes, so the text does not move once it shows. */
+async function allHere([readings, notes]) {
+  await Promise.race([readings.then(() => Promise.race([notes, pause(2500)])), pause(15000)]);
+  if (!still()) await pause(380); // Lets the last ribbon land.
+}
+
+function endWait() {
+  clearTimeout(slow);
+  const wait = $('wait');
+  document.body.classList.remove('loading');
+  $('top').inert = false;
+  $('refs').classList.add('hang');
+  setTimeout(() => $('refs').classList.remove('hang'), 800);
+  if (!wait.classList.contains('cover')) return;
+  if (still()) { wait.classList.remove('cover'); return; }
+  wait.classList.add('leaving');
+  setTimeout(() => wait.classList.remove('cover', 'leaving'), 400);
+}
+
 function drawDay() {
   const main = $('main');
   main.replaceChildren();
@@ -383,8 +427,7 @@ function drawDay() {
   main.append(el('div', { id: 'finish' }));
   drawFinish();
   drawAfter();
-  day.readings.forEach((_, i) => loadText(i));
-  loadFeed();
+  return [Promise.all(day.readings.map((_, i) => loadText(i))), loadFeed()];
 }
 
 /* ---------- MacArthur's notes, from Grace to You ---------- */
@@ -464,7 +507,8 @@ async function show(next, keepScroll) {
   $('dayOf').textContent = [d.toLocaleDateString('en-US', { weekday: 'long' }), date.endsWith('-02-29') ? '' : `day ${(Date.UTC(2027, d.getMonth(), d.getDate()) - Date.UTC(2026, 11, 31)) / 864e5} of 365`].filter(Boolean).join(', ');
   $('today').disabled = date === iso(now);
   $('refs').replaceChildren();
-  $('main').replaceChildren(el('p', { className: 'status', textContent: 'Loading…' }));
+  $('main').replaceChildren();
+  startWait();
   if (!keepScroll) scrollTo(0, 0);
   try {
     await saving.get(date);
@@ -473,11 +517,13 @@ async function show(next, keepScroll) {
     day = result;
     setUser(result.user);
     if (!user) day.mark = marksHere()[date] || { done: [] };
-    drawDay();
+    await allHere(drawDay());
+    if (mine !== token) return;
   } catch (error) {
     if (mine !== token) return;
     $('main').replaceChildren(el('p', { className: 'error', textContent: error.message }), el('button', { textContent: 'Try again', onclick: () => show(date) }));
   }
+  endWait();
 }
 
 /* ---------- Cross references: hover or tap to see the verses ---------- */
@@ -778,7 +824,7 @@ async function manage(method, body) {
   $('readersError').textContent = '';
   try {
     const result = await api('readers', { method, body });
-    made = result.link ? { id: result.link.slice(0, result.link.lastIndexOf('.')), url: `${location.origin}/daily-bible#in=${encodeURIComponent(result.link)}` } : null;
+    made = result.link ? { id: result.link.slice(0, result.link.lastIndexOf('.')), url: `${location.origin}/daily-bible/invite#in=${encodeURIComponent(result.link)}` } : null;
     await drawReaders();
     return true;
   } catch (error) { $('readersError').textContent = error.message; return false; }

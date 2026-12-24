@@ -39,6 +39,10 @@ The app gets MacArthur's in-line notes and daily question from [Grace to You's f
 - **Lock out** signs a reader out everywhere and cancels their password and link. **Remove** also deletes their progress.
 - Passwords are stored as scrypt hashes, and sessions and links as hashes of random tokens. Tries are limited to 10 passwords per 15 minutes for each address (online only).
 
+## Sharing
+
+`/daily-bible` and login links (`/daily-bible/invite#in=…`) each have their own preview title and image, `share.png` and `invite.png`. The invite page only forwards to the app. The token stays after the `#`, so it never reaches a server or a preview service. Previews use the images on the live site, so they show only once those are deployed.
+
 ## Cross references
 
 `public/daily-bible/refs.js` finds the Bible references in MacArthur's notes. Hovering or tapping one opens a card with the ESV verses (`/api/daily-bible/verses`). References longer than about a chapter link to esv.org instead, to stay within the ESV limits.

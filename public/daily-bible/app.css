@@ -54,6 +54,31 @@ section h2{font:400 1.5em/1.2 var(--display);margin:40px 0 14px}
 .text[data-turn]>*{animation:turn .35s ease-out}
 .text[data-turn=back]>*{--from:-18px}
 @keyframes turn{from{opacity:0;transform:translateX(var(--from,18px))}}
+/* Loading. The book is the app's icon. Its page turns until everything is here. */
+#wait{display:none}
+.loading #wait,#wait.cover{display:flex;flex-direction:column;align-items:center;gap:14px}
+.loading main,.loading footer{display:none}
+.loading #wait:not(.cover){padding:44px 16px;animation:show .3s .15s both}
+#wait b{display:none}
+#wait p{margin:0;font:17px/1.4 var(--ui);color:var(--soft);text-align:center}
+#wait .book{width:124px;border-radius:27px;background:var(--cover)}
+#wait.cover{position:fixed;inset:0;z-index:10;justify-content:center;gap:0;padding:24px;background:#1f2858;color:#fff}
+#wait.cover .book{width:min(300px,74vw);margin:-60px 0 -34px;border-radius:0}
+#wait.cover b{display:block;font:400 40px/1.1 var(--display)}
+#wait.cover p{margin-top:12px;color:#cdd3f0;min-height:2.8em}
+#wait.leaving{opacity:0;transition:opacity .38s ease-in;pointer-events:none}
+#wait.leaving .book{transform:scale(1.14);transition:transform .38s ease-in}
+.leaf{fill:#fff;transform-origin:256px 0;animation:leaf 1.5s cubic-bezier(.5,.05,.4,1) infinite}
+@keyframes leaf{0%,12%{transform:none;fill:#fff}46%{fill:#c3cae8}80%,100%{transform:scaleX(-1);fill:#fff}}
+.b{transform-box:fill-box;transform-origin:50% 0;transform:scaleY(0)}
+.b.in{transform:none;transition:transform .36s cubic-bezier(.3,1.5,.5,1)}
+.mini{display:flex;justify-content:center;padding:28px 0 60px;animation:show .3s .15s both}
+.mini .book{width:92px;border-radius:20px;background:var(--cover)}
+@keyframes show{from{opacity:0}}
+.loading nav .ribbon{visibility:hidden}
+nav.hang .ribbon{animation:hang .5s cubic-bezier(.3,1.4,.5,1) backwards}
+nav.hang .ribbon:nth-child(2){animation-delay:.07s}nav.hang .ribbon:nth-child(3){animation-delay:.14s}nav.hang .ribbon:nth-child(4){animation-delay:.21s}
+@keyframes hang{from{transform:scaleY(0)}}
 .text p{margin:0 0 .85em}
 .text .line{padding-left:calc(var(--i)*1.1em + 1.4em);text-indent:-1.4em}
 /* The big chapter number is two lines tall. Its paragraph holds it, even when that paragraph is one line. */

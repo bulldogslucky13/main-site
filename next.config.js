@@ -10,7 +10,10 @@ const privateHeaders = [
 
 /** @type {import('next').NextConfig} */
 module.exports = {
-	rewrites: async () => [{ source: '/daily-bible', destination: '/daily-bible/index.html' }],
+	rewrites: async () => [
+		{ source: '/daily-bible', destination: '/daily-bible/index.html' },
+		{ source: '/daily-bible/invite', destination: '/daily-bible/invite.html' },
+	],
 	headers: async () => [
 		{
 			source: '/',

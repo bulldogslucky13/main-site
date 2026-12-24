@@ -5,6 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Daily Bible</title>
 <meta name="robots" content="noindex">
+<meta name="description" content="Four readings a day. The whole Bible in a year.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Daily Bible">
+<meta property="og:title" content="Daily Bible">
+<meta property="og:description" content="Four readings a day. The whole Bible in a year.">
+<meta property="og:image" content="https://www.cameronbristol.xyz/daily-bible/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Daily Bible, under four ribbons: Old Testament, Psalms, Proverbs and New Testament">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#1f2858">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Daily Bible">
@@ -16,8 +26,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&family=Young+Serif&display=swap">
 <link rel="stylesheet" href="/daily-bible/app.css">
 </head>
-<body>
-<header id="top">
+<body class="loading">
+<header id="top" inert>
   <div class="bar">
     <button id="prev" aria-label="Previous day">‹</button>
     <button id="today">Today</button>
@@ -30,6 +40,16 @@
   <p id="dayOf"></p>
   <nav id="refs" aria-label="Today's readings"></nav>
 </header>
+<!-- Covers the screen when the app opens. Between days, it sits below the header. -->
+<div id="wait" class="cover">
+  <svg class="book" viewBox="0 0 512 512" aria-hidden="true">
+    <path class="p" fill="#fff" d="M82 140L240 175V390L82 355Z"/><path class="p" fill="#fff" d="M272 175L430 140V355L272 390Z"/>
+    <path class="leaf" d="M272 175L430 140V355L272 390Z"/>
+    <path class="b b0" fill="#cf3341" d="M104 144.9L150 155.1V305.1L127.0 280.0L104 294.9Z"/><path class="b b1" fill="#2470c4" d="M172 159.9L218 170.1V320.1L195.0 295.0L172 309.9Z"/><path class="b b2" fill="#efb01f" d="M294 170.1L340 159.9V309.9L317.0 295.0L294 320.1Z"/><path class="b b3" fill="#17794a" d="M362 155.1L408 144.9V294.9L385.0 280.0L362 305.1Z"/>
+  </svg>
+  <b>Daily Bible</b>
+  <p id="waitText" role="status">Opening your readings</p>
+</div>
 <main id="main"></main>
 <footer>
   <p>Scripture quotations are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved. <a href="https://www.esv.org">www.esv.org</a></p>
@@ -100,6 +120,6 @@
 
 <div id="toast" role="status"></div>
 <div id="said" role="status"></div>
-<script type="module" src="/daily-bible/app.js"></script>
+<script type="module" src="/daily-bible/app.js" onerror="document.getElementById('waitText').textContent='Daily Bible did not load. Check your connection, then refresh.'"></script>
 </body>
 </html>
