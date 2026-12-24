@@ -132,7 +132,7 @@ export async function setUp(req, res, { code, username, password }) {
 
 export async function addUser(username, more = {}) {
   const name = String(username || '').normalize('NFC').trim().replace(/\s+/g, ' ');
-  if (!/^[\p{L}\p{N}][\p{L}\p{N} _-]{0,29}$/u.test(name)) throw fail(400, 'Use up to 30 letters and numbers for the username.');
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} ._'’-]{0,29}$/u.test(name)) throw fail(400, 'Start the username with a letter or number. After that, spaces, dots, dashes and apostrophes are fine, up to 30 characters.');
   const id = idOf(name);
   if (await get('users', id)) throw fail(409, `There is already a reader named ${name}.`);
   await set('users', id, { name, created: Date.now(), ...more });
