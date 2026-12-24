@@ -1,0 +1,505 @@
+import { blockFor, inReading, isComplete, parsePassage, parseRef, partFor, partsOf } from './parse.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids);
+  return node;
+};
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const fromIso = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const shift = (s, n) => { const d = fromIso(s); d.setDate(d.getDate() + n); return iso(d); };
+
+let date = null;
+let day = null;
+let parts = []; // Each reading's chapters.
+let at = []; // Which chapter each reading is open to.
+let texts = []; // Only the chapter on screen. ESV text is never saved.
+let token = 0; // Guards against a slow answer landing on another day.
+
+async function api(path, options = {}) {
+  let res;
+  try {
+    res = await fetch(`/api/daily-bible/${path}`, options.body ? { ...options, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(options.body) } : options);
+  } catch {
+    throw new Error('No connection. Try again.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Something went wrong. Try again.');
+  return data;
+}
+
+let toastTimer;
+function toast(message) {
+  $('toast').textContent = message;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($('toast').textContent = ''), 3500);
+}
+
+/* ---------- Drawing the day ---------- */
+
+function noteNode(note) {
+  const ref = parseRef(note.ref);
+  const box = el('aside', { className: 'note' });
+  const [first, ...rest] = note.text.split(/\n+/);
+  box.append(el('p', {}, el('b', { className: 'n', textContent: ref ? `${ref.chapter}:${ref.verse} ` : `${note.ref} ` }), el('b', { textContent: `${note.heading} ` }), first));
+  for (const p of rest) box.append(el('p', { textContent: p }));
+  return box;
+}
+
+const notesOn = (i, part) => shownNotes().notes.filter((n) => inReading(n, day.readings[i]) && partFor(parts[i], parseRef(n.ref).chapter) === part);
+
+function drawText(i) {
+  const box = $(`text${i}`);
+  const ref = day.readings[i];
+  const state = texts[i];
+  const notes = notesOn(i, at[i]);
+  box.replaceChildren();
+  if (!state) {
+    box.append(el('p', { className: 'status', textContent: 'Loading…' }));
+    return;
+  }
+  if (state.error) {
+    const retry = el('button', { textContent: 'Try again', onclick: () => loadText(i) });
+    box.append(el('p', { className: 'error', textContent: state.error }), retry, ...notes.map(noteNode));
+    return;
+  }
+  const { chapter } = parts[i][at[i]];
+  const blocks = parsePassage(state.text, `${parseRef(ref).book} ${chapter}:1`);
+  const byBlock = new Map();
+  const noted = new Set();
+  for (const note of notes) {
+    const r = parseRef(note.ref);
+    noted.add(`${r.chapter}:${r.verse}`);
+    const at = blockFor(blocks, r.chapter, r.verse);
+    byBlock.set(at, [...(byBlock.get(at) || []), note]);
+  }
+  for (const n of byBlock.get(-1) || []) box.append(noteNode(n));
+  blocks.forEach((block, b) => {
+    const p = el('p');
+    for (const line of block.lines) {
+      const target = block.poetry ? el('span', { className: 'line' }) : p;
+      for (const part of line.parts) {
+        if (part.verse) {
+          const start = part.verse === 1;
+          target.append(el('span', { className: `v${start ? ' ch' : ''}${noted.has(`${part.chapter}:${part.verse}`) ? ' has' : ''}`, textContent: start ? part.chapter : part.verse }));
+        } else target.append(part.text);
+      }
+      if (target !== p) { target.style.display = 'block'; target.style.setProperty('--i', line.indent); p.append(target); }
+    }
+    box.append(p, ...(byBlock.get(b) || []).map(noteNode));
+  });
+  if (at[i] === parts[i].length - 1 && !isComplete(blocks, ref)) {
+    box.append(el('p', { className: 'status' }, 'esv.org sent only part of this chapter. ', el('a', { href: esvLink(ref), textContent: 'Read the rest at esv.org' })));
+  }
+}
+
+const esvLink = (ref) => `https://www.esv.org/${encodeURIComponent(ref.replaceAll('–', '-')).replace(/%20/g, '+').replace(/%3A/g, ':')}/`;
+
+async function loadText(i) {
+  const [mine, part] = [token, at[i]];
+  texts[i] = undefined;
+  drawText(i);
+  let result;
+  try { result = await api(`passage?date=${date}&i=${i}&part=${part}`); } catch (error) { result = { error: error.message }; }
+  if (mine !== token || part !== at[i]) return;
+  texts[i] = result;
+  drawText(i);
+}
+
+/* ---------- Ribbons and chapters ---------- */
+
+const SHORT = { Deuteronomy: 'Deut.', Ecclesiastes: 'Eccles.', Lamentations: 'Lam.', Philippians: 'Phil.', 'Song of Solomon': 'Song', '1 Corinthians': '1 Cor.', '2 Corinthians': '2 Cor.', '1 Thessalonians': '1 Thess.', '2 Thessalonians': '2 Thess.' };
+const chapterName = (i, part) => (parseRef(day.readings[i]).book === 'Psalm' ? `Psalm ${parts[i][part].chapter}` : `chapter ${parts[i][part].chapter}`);
+const range = (ref) => ref.slice(parseRef(ref).book.length + 1);
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const allRead = () => day.readings.length > 0 && day.mark.done.length >= day.readings.length;
+
+/** Four ribbons, one per reading. Each drops further as its chapters are turned, and all the way once it is read. */
+function drawRibbons() {
+  const nav = $('refs');
+  if (nav.children.length !== day.readings.length) {
+    nav.replaceChildren(...day.readings.map((ref, i) => {
+      const { book } = parseRef(ref);
+      return el('a', { href: `#reading${i}`, className: `ribbon r${i}` },
+        el('b', { className: 'long', textContent: book }), el('b', { className: 'short', textContent: SHORT[book] || book }), el('span', { textContent: range(ref) }), el('i', { ariaHidden: 'true' }));
+    }));
+  }
+  day.readings.forEach((ref, i) => {
+    const done = day.mark.done.includes(i);
+    const ribbon = nav.children[i];
+    ribbon.classList.toggle('done', done);
+    ribbon.style.setProperty('--p', done ? 1 : at[i] / parts[i].length);
+    ribbon.ariaLabel = `${ref}${done ? ', read' : ''}`;
+    ribbon.lastChild.textContent = done ? '✓' : '';
+  });
+}
+
+/**
+ * The same control on every reading. Above: a tab per chapter. Below: a folded page corner that turns to the next
+ * chapter or, after the last one, a ribbon that fills as it is scrolled past and marks the reading as read.
+ */
+function drawControls(i) {
+  const last = at[i] === parts[i].length - 1;
+  const done = day.mark.done.includes(i);
+  const single = parts[i].length === 1;
+  $(`tabs${i}`).replaceChildren(...parts[i].map((part, n) => {
+    const noted = notesOn(i, n).length > 0;
+    const tab = el(single ? 'span' : 'button', { className: `tab${n === at[i] ? ' on' : n < at[i] || done ? ' past' : ''}${noted ? ' noted' : ''}`, textContent: part.chapter });
+    if (!single) {
+      tab.ariaLabel = `${chapterName(i, n)}${noted ? ', has a note' : ''}`;
+      if (n === at[i]) tab.setAttribute('aria-current', 'true');
+      tab.onclick = () => turn(i, n);
+    }
+    return tab;
+  }));
+  $(`next${i}`).replaceChildren(last ? sealNode(i) : cornerNode(i, at[i] + 1));
+}
+
+function cornerNode(i, next) {
+  const corner = el('button', { className: 'corner', ariaLabel: `Turn to ${chapterName(i, next)}`, onclick: () => turnPage(i, next) },
+    el('span', { className: 'hint', textContent: 'Turn the page' }),
+    el('span', { className: 'fold' }, el('i', { textContent: parts[i][next].chapter })));
+  peek.observe(corner);
+  return corner;
+}
+// The corner lifts a little when it first comes into view.
+const peek = new IntersectionObserver((seen) => seen.forEach((s) => { if (s.isIntersecting) { s.target.classList.add('peek'); peek.unobserve(s.target); } }), { threshold: 1 });
+
+const readingName = (i) => { const r = parseRef(day.readings[i]); return r.book === 'Psalm' ? `Psalm ${r.chapter}` : r.book; };
+
+function sealNode(i) {
+  const done = day.mark.done.includes(i);
+  const words = done ? `✓ ${readingName(i)} read` : held[i] ? `Tap to mark ${readingName(i)} read` : `Scroll past to finish ${readingName(i)}`;
+  const seal = el('button', { className: `seal${done ? ' done' : ''}`, disabled: done, ariaLabel: done ? `${readingName(i)}, read` : `Mark ${readingName(i)} as read`, onclick: () => { setRead(i, true); $(`next${i}`).querySelector('.undo').focus({ preventScroll: true }); } },
+    el('span', { textContent: words }), el('span', { className: 'fill', ariaHidden: 'true', textContent: words }));
+  if (!done) return seal;
+  return el('div', { className: 'sealed' }, seal, el('button', { className: 'undo', textContent: 'Undo', ariaLabel: `Undo, ${readingName(i)} not read`, onclick: () => { held[i] = true; setRead(i, false); $(`next${i}`).querySelector('.seal').focus({ preventScroll: true }); } }));
+}
+
+function turn(i, part, fromBelow) {
+  if (part === at[i]) return;
+  // The tabs slide the text. A page turn moves the whole page instead.
+  if (fromBelow) delete $(`text${i}`).dataset.turn;
+  else $(`text${i}`).dataset.turn = part > at[i] ? 'on' : 'back';
+  at[i] = part;
+  held[i] = false;
+  pref('at', JSON.stringify({ date, at }));
+  drawControls(i);
+  drawRibbons();
+  const loaded = loadText(i);
+  // Keep the reader's place for keyboard and screen readers, since the pressed button was redrawn.
+  if (fromBelow) { $(`reading${i}`).scrollIntoView(); $(`title${i}`).focus({ preventScroll: true }); } else $(`tabs${i}`).children[part].focus({ preventScroll: true });
+  return loaded;
+}
+
+/** A sheet of paper showing exactly what is on screen now. */
+function sheetOfNow() {
+  const page = el('div', { className: 'page' }, $('top').cloneNode(true), $('main').cloneNode(true));
+  page.style.top = `${-scrollY}px`;
+  const sheet = el('div', { className: 'sheet', ariaHidden: 'true', inert: true }, page, el('div', { className: 'shade' }));
+  sheet.style.width = `${document.documentElement.clientWidth}px`;
+  return sheet;
+}
+
+/**
+ * Turns the page like paper. The sheet covers the screen first, so the scroll back to the top and the new chapter's
+ * loading happen out of sight. It lifts slightly while waiting, then turns once the chapter is ready.
+ */
+let turning = false;
+async function turnPage(i, part) {
+  if (turning) return;
+  if (still()) { turn(i, part, true); return; }
+  turning = true;
+  const forward = part > at[i];
+  const mine = token;
+  const book = el('div', { className: 'flip' });
+  const old = sheetOfNow();
+  const play = (node, frames, duration, easing) => node.animate(frames, { duration, easing, fill: 'forwards' }).finished;
+  const pose = (deg) => ({ transform: `rotateY(${deg}deg)` });
+  try {
+    book.append(old);
+    document.body.append(book);
+    const ready = Promise.race([turn(i, part, true), new Promise((r) => setTimeout(r, 1500))]);
+    if (forward) {
+      await Promise.all([ready, play(old, [pose(0), pose(-7)], 220, 'ease-out'), play(old.lastChild, [{ opacity: 0 }, { opacity: 0.25 }], 220, 'ease-out')]);
+      if (mine !== token) return;
+      await Promise.all([play(old, [pose(-7), pose(-96)], 620, 'cubic-bezier(.45,.05,.55,.95)'), play(old.lastChild, [{ opacity: 0.25 }, { opacity: 1 }], 620, 'ease-in')]);
+    } else {
+      // Going back, the earlier page comes over from the left and lands on top.
+      await ready;
+      if (mine !== token) return;
+      const back = sheetOfNow();
+      back.style.transform = 'rotateY(-96deg)';
+      book.append(back);
+      await Promise.all([play(back, [pose(-96), pose(0)], 620, 'cubic-bezier(.3,.05,.4,1)'), play(back.lastChild, [{ opacity: 1 }, { opacity: 0 }], 620, 'ease-out')]);
+    }
+  } finally {
+    book.remove();
+    turning = false;
+  }
+}
+
+/** Swipe left or right on the text to turn between chapters. */
+function swipes(box, i) {
+  let from = null;
+  box.addEventListener('touchstart', (e) => { from = e.touches.length === 1 ? e.touches[0] : null; }, { passive: true });
+  box.addEventListener('touchend', (e) => {
+    if (!from) return;
+    const [dx, dy] = [e.changedTouches[0].clientX - from.clientX, e.changedTouches[0].clientY - from.clientY];
+    // Swipes from the very edge belong to the browser's own back gesture.
+    const edge = from.clientX < 28 || from.clientX > innerWidth - 28;
+    from = null;
+    if (edge || Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) / 2 || String(getSelection())) return;
+    if (dx < 0 && at[i] < parts[i].length - 1) turnPage(i, at[i] + 1);
+    if (dx > 0 && at[i] > 0) turnPage(i, at[i] - 1);
+  }, { passive: true });
+}
+
+/* ---------- Reading to the end marks it read ---------- */
+
+let held = []; // Undone by hand, so scrolling leaves it alone until the chapter is opened again.
+let seen = []; // How long each last chapter has been on screen, in ms.
+
+/** Long enough that a quick flick past does not count: 2 to 5 seconds, by length. */
+const enough = (i) => Math.min(Math.max(texts[i].text.split(/\s+/).length * 40, 2000), 5000);
+
+let lastLook = performance.now();
+function look() {
+  const now = performance.now();
+  const passed = Math.min(now - lastLook, 250);
+  lastLook = now;
+  if (!day || document.hidden || turning || document.querySelector('dialog[open]')) return;
+  day.readings.forEach((_, i) => {
+    if (held[i] || day.mark.done.includes(i) || !texts[i]?.text || at[i] !== parts[i].length - 1) return;
+    const text = $(`text${i}`)?.getBoundingClientRect();
+    const seal = $(`next${i}`)?.querySelector('.seal');
+    if (!text || !seal) return;
+    if (text.top < innerHeight && text.bottom > 0) seen[i] = (seen[i] || 0) + passed;
+    // The ribbon fills while it rises from the bottom of the screen to 70% of the way down. Jumping past it does nothing.
+    const line = seal.getBoundingClientRect();
+    if (line.bottom < 0 || line.top > innerHeight) return;
+    const atEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 4;
+    const scrolled = atEnd ? 1 : Math.min(Math.max((innerHeight - line.bottom) / (innerHeight * 0.3), 0), 1);
+    const filled = Math.min(scrolled, (seen[i] || 0) / enough(i));
+    seal.style.setProperty('--f', filled);
+    if (filled >= 1) setRead(i, true);
+  });
+}
+setInterval(look, 100);
+addEventListener('scroll', look, { passive: true });
+
+function setRead(i, yes) {
+  const { mark } = day;
+  if (mark.done.includes(i) === yes) return;
+  const focused = $(`next${i}`).contains(document.activeElement);
+  mark.done = yes ? [...mark.done, i] : mark.done.filter((n) => n !== i);
+  drawControls(i);
+  drawRibbons();
+  drawFinish();
+  if (yes) {
+    $(`next${i}`).firstChild.classList.add('new');
+    $('said').textContent = `${readingName(i)} marked as read`;
+    if (focused) $(`next${i}`).querySelector('.undo')?.focus({ preventScroll: true });
+    if (allRead()) celebrate();
+  }
+  saveMark(date, mark);
+}
+
+function drawFinish() {
+  $('finish').replaceChildren(...(allRead() ? [el('section', { className: 'finish' },
+    el('div', { className: 'bands', ariaHidden: 'true' }, ...day.readings.map((_, i) => el('i', { className: `r${i}` }))),
+    el('h2', { textContent: `You finished ${longDate(date)}` }),
+    el('button', { textContent: `Go to ${longDate(shift(date, 1))}`, onclick: () => show(shift(date, 1)) }))] : []));
+}
+
+/** Scraps of the four ribbons fall once, when the last reading is marked. */
+function celebrate() {
+  toast('All four read');
+  if (still()) return;
+  const scraps = el('div', { className: 'scraps', ariaHidden: 'true' }, ...Array.from({ length: 36 }, (_, n) => {
+    const scrap = el('i', { className: `r${n % 4}` });
+    scrap.style.cssText = `left:${Math.random() * 100}%;--spin:${Math.random() * 900 - 450}deg;--drift:${Math.random() * 160 - 80}px;animation-delay:${Math.random() * 0.5}s;animation-duration:${1.8 + Math.random() * 1.4}s`;
+    return scrap;
+  }));
+  document.body.append(scraps);
+  setTimeout(() => scraps.remove(), 4000);
+}
+
+function drawDay() {
+  const main = $('main');
+  main.replaceChildren();
+  parts = day.readings.map(partsOf);
+  at = parts.map(() => 0);
+  held = [];
+  seen = [];
+  try {
+    const kept = JSON.parse(pref('at'));
+    if (kept?.date === date) at = parts.map((p, i) => Math.min(Math.max(Math.trunc(kept.at[i]) || 0, 0), p.length - 1));
+  } catch { /* nothing kept */ }
+  $('refs').replaceChildren();
+  drawRibbons();
+  if (!day.readings.length) main.append(el('p', { className: 'status', textContent: 'The Daily Bible has no reading for February 29. Use it to catch up.' }));
+  day.readings.forEach((ref, i) => {
+    main.append(el('section', { id: `reading${i}`, className: `reading r${i}` },
+      el('h2', { id: `title${i}`, tabIndex: -1, textContent: parseRef(ref).book }),
+      el('div', { className: 'chapters' }, el('div', { id: `tabs${i}`, className: 'tabs' }), el('span', { className: 'range', textContent: range(ref) }, el('a', { href: esvLink(ref), textContent: 'ESV.org' }))),
+      el('div', { id: `text${i}`, className: 'text' }),
+      el('div', { id: `next${i}`, className: 'next' })));
+    swipes($(`text${i}`), i);
+    drawControls(i);
+  });
+  main.append(el('div', { id: 'after' }));
+  main.append(el('div', { id: 'finish' }));
+  drawFinish();
+  drawAfter();
+  day.readings.forEach((_, i) => loadText(i));
+  loadFeed();
+}
+
+/* ---------- MacArthur's notes, from Grace to You ---------- */
+
+const shownNotes = () => day.feed?.notes || { notes: [], qa: null };
+
+const longDate = (s) => fromIso(s).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+
+/** Why there are no notes, for a day that is neither in the feed nor saved. */
+function missingReason() {
+  const today = iso(new Date());
+  if (date === today) return 'MacArthur’s notes for today are not up yet. Check back soon.';
+  if (date > today) return `MacArthur’s notes arrive on the day itself. Come back on ${longDate(date)}.`;
+  // The book repeats every year, so a day that was missed comes around again.
+  const sameDay = `${today.slice(0, 4)}${date.slice(4)}`;
+  return `MacArthur’s notes for this day were not saved. They will be the next time they are posted, on ${longDate(sameDay)}${sameDay > today ? '' : ' next year'}.`;
+}
+
+/** Everything about notes that comes after the last reading. */
+function drawAfter() {
+  const { notes, qa } = shownNotes();
+  const box = $('after');
+  box.replaceChildren();
+  const strays = notes.filter((n) => !day.readings.some((r) => inReading(n, r)));
+  if (strays.length) box.append(el('section', {}, el('h2', { textContent: 'Other notes' }), ...strays.map((n) => { const x = noteNode(n); x.prepend(el('p', { textContent: n.ref })); return x; })));
+  if (qa) box.append(el('section', { className: 'qa' }, el('h2', { textContent: qa.title }), ...qa.text.split(/\n+/).map((p) => el('p', { textContent: p }))));
+  if (!day.readings.length) return;
+
+  const tools = el('div', { className: 'tools' });
+  if (notes.length || qa) {
+    tools.append(el('p', { className: 'status' }, 'Notes from The MacArthur Daily Bible, © 2003 Thomas Nelson, by way of ',
+      el('a', { href: 'https://www.gty.org/devotionals?tab=daily-bible', textContent: 'Grace to You' }), '. They quote the NKJV.'));
+  } else {
+    const { feed } = day;
+    if (!feed) tools.append(el('p', { className: 'status', textContent: 'Loading MacArthur’s notes…' }));
+    else if (feed.error) tools.append(el('p', { className: 'error', textContent: feed.error }), el('button', { textContent: 'Try again', onclick: () => { day.feed = null; drawAfter(); loadFeed(); } }));
+    else tools.append(el('p', { className: 'status', textContent: missingReason() }));
+  }
+  box.append(tools);
+}
+
+async function loadFeed() {
+  if (!day.readings.length || day.feed) return;
+  const [mine, target] = [token, day];
+  let feed;
+  try { feed = await api(`feed?date=${date}`); } catch (error) { feed = { error: error.message }; }
+  target.feed = feed;
+  if (mine !== token || target !== day) return;
+  drawAfter();
+  if (feed.notes) day.readings.forEach((_, i) => { drawControls(i); drawText(i); });
+}
+
+const saving = new Map(); // One save at a time per day, always ending with the newest version.
+function saveMark(d, mark) {
+  const run = async () => {
+    try { await api(`day?date=${d}`, { method: 'PUT', body: { mark } }); } catch (error) { toast(`Not saved. ${error.message}`); }
+  };
+  saving.set(d, (saving.get(d) || Promise.resolve()).then(run));
+}
+
+async function show(next, keepScroll) {
+  date = next;
+  const mine = ++token;
+  texts = [];
+  const d = fromIso(date);
+  const now = new Date();
+  $('date').textContent = d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+  $('dayOf').textContent = [d.toLocaleDateString('en-US', { weekday: 'long' }), date.endsWith('-02-29') ? '' : `day ${(Date.UTC(2027, d.getMonth(), d.getDate()) - Date.UTC(2026, 11, 31)) / 864e5} of 365`].filter(Boolean).join(', ');
+  $('today').disabled = date === iso(now);
+  $('refs').replaceChildren();
+  $('main').replaceChildren(el('p', { className: 'status', textContent: 'Loading…' }));
+  if (!keepScroll) scrollTo(0, 0);
+  try {
+    await saving.get(date);
+    const result = await api(`day?date=${date}`);
+    if (mine !== token) return;
+    day = result;
+    drawDay();
+  } catch (error) {
+    if (mine !== token) return;
+    $('main').replaceChildren(el('p', { className: 'error', textContent: error.message }), el('button', { textContent: 'Try again', onclick: () => show(date) }));
+  }
+}
+
+/* ---------- Calendar and settings ---------- */
+
+let year;
+async function drawYear() {
+  const shown = year;
+  $('yearTitle').textContent = shown;
+  let data = { done: {} };
+  const paint = () => {
+    $('months').replaceChildren(...Array.from({ length: 12 }, (_, m) => {
+      const first = new Date(shown, m, 1);
+      const grid = el('div', { className: 'grid' });
+      for (let n = 1; n <= new Date(shown, m + 1, 0).getDate(); n++) {
+        const full = iso(new Date(shown, m, n));
+        const key = full.slice(5);
+        const done = data.done[key] || [];
+        const button = el('button', { textContent: n, className: `${done.length >= 4 ? 'full' : ''}${full === date ? ' now' : ''}`, onclick: () => { $('year').close(); show(full); } });
+        button.ariaLabel = `${first.toLocaleDateString('en-US', { month: 'long' })} ${n}${done.length >= 4 ? ', read' : done.length ? `, ${done.length} of 4 read` : ''}`;
+        if (n === 1) button.style.gridColumnStart = first.getDay() + 1;
+        if (done.length) button.append(el('span', { className: 'bands' }, ...[0, 1, 2, 3].map((i) => el('i', { className: done.includes(i) ? `r${i}` : '' }))));
+        grid.append(button);
+      }
+      return el('div', {}, el('h3', { textContent: first.toLocaleDateString('en-US', { month: 'long' }) }), grid);
+    }));
+  };
+  paint();
+  try {
+    await Promise.all(saving.values());
+    const result = await api(`year?y=${shown}`);
+    if (year === shown) { data = result; paint(); }
+  } catch (error) { toast(error.message); }
+}
+$('openYear').onclick = () => { year = fromIso(date).getFullYear(); $('year').showModal(); drawYear(); $('months').querySelector('.now')?.scrollIntoView({ block: 'center' }); };
+$('yearBack').onclick = () => { year--; drawYear(); };
+$('yearNext').onclick = () => { year++; drawYear(); };
+$('prev').onclick = () => show(shift(date, -1));
+$('next').onclick = () => show(shift(date, 1));
+$('today').onclick = () => show(iso(new Date()));
+$('openSize').onclick = () => $('size').showModal();
+document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => b.closest('dialog').close()));
+
+const pref = (key, v) => { const k = `daily-bible:${key}`; try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* private mode */ } return null; };
+const applySize = (v) => document.documentElement.style.setProperty('--size', `${v}px`);
+$('sizeRange').value = pref('size') || 18;
+applySize($('sizeRange').value);
+$('sizeRange').oninput = (e) => { applySize(e.target.value); pref('size', e.target.value); };
+$('showNotes').checked = pref('notes') !== 'off';
+const applyNotes = () => document.body.classList.toggle('hide', !$('showNotes').checked);
+$('showNotes').onchange = () => { applyNotes(); pref('notes', $('showNotes').checked ? 'on' : 'off'); };
+applyNotes();
+
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.key === 'ArrowLeft') $('prev').click();
+  if (e.key === 'ArrowRight') $('next').click();
+});
+// Left open overnight, the app moves on to the new day if you were on today.
+let openedOn = iso(new Date());
+document.addEventListener('visibilitychange', () => {
+  const now = iso(new Date());
+  if (document.hidden || now === openedOn) return;
+  if (date === openedOn && !document.querySelector('dialog[open]')) show(now);
+  openedOn = now;
+});
+show(openedOn);

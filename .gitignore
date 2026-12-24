@@ -36,3 +36,6 @@ yarn-error.log*
 # vscode
 .vscode
 *.tsbuildinfo
+
+# local Daily Bible progress and saved notes (never commit: the notes are copyrighted)
+/data/

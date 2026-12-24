@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daily Bible</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1f2858">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Daily Bible">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/daily-bible/icon.png">
+<link rel="icon" href="/daily-bible/icon.png">
+<link rel="manifest" href="/daily-bible/app.webmanifest">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&family=Young+Serif&display=swap">
+<link rel="stylesheet" href="/daily-bible/app.css">
+</head>
+<body>
+<header id="top">
+  <div class="bar">
+    <button id="prev" aria-label="Previous day">‹</button>
+    <button id="openYear">Calendar</button>
+    <button id="today">Today</button>
+    <button id="openSize" aria-label="Text size">Aa</button>
+    <button id="next" aria-label="Next day">›</button>
+  </div>
+  <h1 id="date"></h1>
+  <p id="dayOf"></p>
+  <nav id="refs" aria-label="Today's readings"></nav>
+</header>
+<main id="main"></main>
+<footer>
+  <p>Scripture quotations are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved. <a href="https://www.esv.org">www.esv.org</a></p>
+  <p>MacArthur’s notes are from The MacArthur Daily Bible, © 2003 Thomas Nelson, by way of <a href="https://www.gty.org">Grace to You</a>. Private use only. <a href="/api/daily-bible/backup">Download a backup</a></p>
+</footer>
+
+<dialog id="year" aria-labelledby="yearTitle">
+  <div class="head"><button id="yearBack" aria-label="Previous year">‹</button><h2 id="yearTitle"></h2><button id="yearNext" aria-label="Next year">›</button><button class="close" data-close>Close</button></div>
+  <p class="key"><span><i class="r0"></i>Old Testament</span><span><i class="r1"></i>Psalms</span><span><i class="r2"></i>Proverbs</span><span><i class="r3"></i>New Testament</span></p>
+  <div id="months"></div>
+</dialog>
+
+<dialog id="size" aria-labelledby="sizeTitle">
+  <div class="head"><h2 id="sizeTitle">Reading</h2><button class="close" data-close>Close</button></div>
+  <label for="sizeRange">Text size</label>
+  <input id="sizeRange" type="range" min="15" max="26" step="1">
+  <label class="check"><input id="showNotes" type="checkbox"> Show MacArthur’s notes beside the text</label>
+</dialog>
+
+<div id="toast" role="status"></div>
+<div id="said" role="status"></div>
+<script type="module" src="/daily-bible/app.js"></script>
+</body>
+</html>
