@@ -20,10 +20,11 @@
 <header id="top">
   <div class="bar">
     <button id="prev" aria-label="Previous day">‹</button>
-    <button id="openYear">Calendar</button>
     <button id="today">Today</button>
-    <button id="openSize" aria-label="Text size">Aa</button>
     <button id="next" aria-label="Next day">›</button>
+    <button id="openYear">Calendar</button>
+    <button id="openSize" aria-label="Text size">Aa</button>
+    <button id="who"></button>
   </div>
   <h1 id="date"></h1>
   <p id="dayOf"></p>
@@ -32,7 +33,7 @@
 <main id="main"></main>
 <footer>
   <p>Scripture quotations are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved. <a href="https://www.esv.org">www.esv.org</a></p>
-  <p>MacArthur’s notes are from The MacArthur Daily Bible, © 2003 Thomas Nelson, by way of <a href="https://www.gty.org">Grace to You</a>. Private use only. <a href="/api/daily-bible/backup">Download a backup</a></p>
+  <p>MacArthur’s notes are from The MacArthur Daily Bible, © 2003 Thomas Nelson, by way of <a href="https://www.gty.org">Grace to You</a>. Private use only.</p>
 </footer>
 
 <dialog id="year" aria-labelledby="yearTitle">
@@ -46,6 +47,55 @@
   <label for="sizeRange">Text size</label>
   <input id="sizeRange" type="range" min="15" max="26" step="1">
   <label class="check"><input id="showNotes" type="checkbox"> Show MacArthur’s notes beside the text</label>
+</dialog>
+
+<dialog id="signin" aria-labelledby="signinTitle">
+  <div class="bands" aria-hidden="true"><i class="r0"></i><i class="r1"></i><i class="r2"></i><i class="r3"></i></div>
+  <form id="signinForm">
+    <h2 id="signinTitle">Daily Bible</h2>
+    <p id="signinWhy"></p>
+    <div id="codeRow" hidden><label for="code">Setup code</label><input id="code" type="password" autocomplete="off"></div>
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="30">
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <p class="error" id="signinError" role="alert"></p>
+    <button class="main" id="signinGo">Sign in</button>
+  </form>
+  <button id="guest" type="button">Keep reading without signing in</button>
+  <p class="fine" id="signinFine">Your progress will stay on this device. Sign in later to add it to your account.</p>
+  <button id="firstTime" type="button" class="quiet" hidden>Set up the first account</button>
+</dialog>
+
+<dialog id="account" aria-labelledby="accountName">
+  <div class="head"><h2 id="accountName"></h2><button class="close" data-close>Close</button></div>
+  <p>Your progress syncs everywhere you sign in.</p>
+  <div class="rows">
+    <button id="openReaders">Manage readers</button>
+    <a href="/api/daily-bible/backup">Download your progress</a>
+    <button id="signOut">Sign out</button>
+  </div>
+  <form id="passwordForm">
+    <h3 id="passwordTitle"></h3>
+    <p class="fine" id="passwordWhy"></p>
+    <input id="passwordFor" name="username" autocomplete="username" hidden>
+    <div id="currentRow"><label for="current">Current password</label><input id="current" type="password" autocomplete="current-password"></div>
+    <label for="fresh">New password</label>
+    <input id="fresh" type="password" autocomplete="new-password" minlength="8" maxlength="200" required>
+    <p class="error" id="passwordError" role="alert"></p>
+    <button>Save password</button>
+  </form>
+</dialog>
+
+<dialog id="readers" aria-labelledby="readersTitle">
+  <div class="head"><h2 id="readersTitle">Readers</h2><button class="close" data-close>Close</button></div>
+  <form id="addForm">
+    <label for="addName">Add someone</label>
+    <div class="join"><input id="addName" autocomplete="off" maxlength="30" placeholder="Their name" required><button class="main">Add</button></div>
+    <p class="fine">You get a login link to send them. They can set their own password later.</p>
+  </form>
+  <p class="error" id="readersError" role="alert"></p>
+  <ul id="readerList"></ul>
 </dialog>
 
 <div id="toast" role="status"></div>

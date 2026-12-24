@@ -26,7 +26,7 @@ async function api(path, options = {}) {
     throw new Error('No connection. Try again.');
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Something went wrong. Try again.');
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Try again.'), { status: res.status });
   return data;
 }
 
@@ -441,7 +441,14 @@ async function loadFeed() {
 const saving = new Map(); // One save at a time per day, always ending with the newest version.
 function saveMark(d, mark) {
   const run = async () => {
-    try { await api(`day?date=${d}`, { method: 'PUT', body: { mark } }); } catch (error) { toast(`Not saved. ${error.message}`); }
+    if (!user) { keepHere(d, mark); return; }
+    try { await api(`day?date=${d}`, { method: 'PUT', body: { mark } }); } catch (error) {
+      if (error.status !== 401) { toast(`Not saved. ${error.message}`); return; }
+      // Signed out from somewhere else. Keep it here, and add it once they are back.
+      keepHere(d, mark);
+      setUser(null);
+      askToSignIn('You were signed out. Sign in to keep syncing.');
+    }
   };
   saving.set(d, (saving.get(d) || Promise.resolve()).then(run));
 }
@@ -464,6 +471,8 @@ async function show(next, keepScroll) {
     const result = await api(`day?date=${date}`);
     if (mine !== token) return;
     day = result;
+    setUser(result.user);
+    if (!user) day.mark = marksHere()[date] || { done: [] };
     drawDay();
   } catch (error) {
     if (mine !== token) return;
@@ -587,6 +596,7 @@ async function drawYear() {
   const shown = year;
   $('yearTitle').textContent = shown;
   let data = { done: {} };
+  if (!user) for (const [d, mark] of Object.entries(marksHere())) if (d.startsWith(`${shown}-`)) data.done[d.slice(5)] = mark.done;
   const paint = () => {
     $('months').replaceChildren(...Array.from({ length: 12 }, (_, m) => {
       const first = new Date(shown, m, 1);
@@ -605,6 +615,7 @@ async function drawYear() {
     }));
   };
   paint();
+  if (!user) return;
   try {
     await Promise.all(saving.values());
     const result = await api(`year?y=${shown}`);
@@ -620,6 +631,7 @@ $('today').onclick = () => show(iso(new Date()));
 $('openSize').onclick = () => $('size').showModal();
 document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => b.closest('dialog').close()));
 
+const forget = (key) => { try { localStorage.removeItem(`daily-bible:${key}`); } catch { /* private mode */ } };
 const pref = (key, v) => { const k = `daily-bible:${key}`; try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* private mode */ } return null; };
 const applySize = (v) => document.documentElement.style.setProperty('--size', `${v}px`);
 $('sizeRange').value = pref('size') || 18;
@@ -643,4 +655,198 @@ document.addEventListener('visibilitychange', () => {
   if (date === openedOn && !document.querySelector('dialog[open]')) show(now);
   openedOn = now;
 });
-show(openedOn);
+/* ---------- Accounts ---------- */
+
+// Without an account, progress is kept on this device. Signing in adds it to the account.
+let user = null; // { name, admin, hasPassword } once signed in.
+
+function marksHere() {
+  try { return JSON.parse(pref('marks')) || {}; } catch { return {}; }
+}
+function keepHere(d, mark) {
+  const marks = marksHere();
+  if (mark.done.length) marks[d] = mark; else delete marks[d];
+  pref('marks', JSON.stringify(marks));
+}
+
+/** The top right corner: "Sign in", or your initial. */
+function setUser(next) {
+  user = next;
+  const who = $('who');
+  who.className = user ? 'me' : 'in';
+  who.textContent = user ? [...user.name][0].toUpperCase() : 'Sign in';
+  who.ariaLabel = user ? `Your account, ${user.name}` : 'Sign in';
+}
+$('who').onclick = () => (user ? openAccount() : askToSignIn());
+
+function askToSignIn(why, setup) {
+  $('signinTitle').textContent = setup ? 'Set up Daily Bible' : 'Daily Bible';
+  $('signinWhy').textContent = why || (setup ? 'Make the admin account, or reset its password. The code is DAILY_BIBLE_SETUP_CODE in Vercel.' : 'Sign in to sync your progress on every device.');
+  $('codeRow').hidden = !setup;
+  $('code').required = Boolean(setup);
+  $('password').autocomplete = setup ? 'new-password' : 'current-password';
+  $('signinGo').textContent = setup ? 'Create account' : 'Sign in';
+  $('signinError').textContent = '';
+  $('firstTime').hidden = true;
+  if (!$('signin').open) $('signin').showModal();
+  if (!setup) api('account').then((a) => { $('firstTime').hidden = !a.needsAdmin || !$('codeRow').hidden; }, () => {});
+}
+$('firstTime').onclick = () => askToSignIn('', true);
+$('guest').onclick = () => { pref('guest', 'yes'); $('signin').close(); };
+$('signin').oncancel = () => pref('guest', 'yes');
+
+/** After signing in, by any route. */
+async function welcome(next) {
+  setUser(next);
+  forget('guest');
+  if ($('signin').open) $('signin').close();
+  const marks = marksHere();
+  let note = `Signed in as ${user.name}.`;
+  if (Object.keys(marks).length) {
+    try {
+      await api('merge', { method: 'POST', body: { marks } });
+      forget('marks');
+      note += ' Your progress from this device was added.';
+    } catch { note += ' Your progress from this device could not be added yet.'; }
+  }
+  await show(date || openedOn);
+  toast(note);
+}
+
+/** Runs a form's work with its button off, and puts any problem next to it. */
+function onSubmit(form, errorBox, run) {
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const button = form.querySelector('button');
+    errorBox.textContent = '';
+    button.disabled = true;
+    try { await run(); } catch (error) { errorBox.textContent = error.message; } finally { button.disabled = false; }
+  };
+}
+
+onSubmit($('signinForm'), $('signinError'), async () => {
+  const way = $('codeRow').hidden ? 'password' : 'setup';
+  const result = await api('account', { method: 'POST', body: { way, code: $('code').value, username: $('username').value, password: $('password').value } });
+  $('signinForm').reset();
+  await welcome(result.user);
+});
+
+function openAccount() {
+  $('accountName').textContent = user.name;
+  $('openReaders').hidden = !user.admin;
+  $('passwordTitle').textContent = user.hasPassword ? 'Change your password' : 'Set a password';
+  $('passwordWhy').textContent = user.hasPassword ? 'This signs you out on your other devices.' : `Then you can sign in on any device as “${user.name}”, without a link.`;
+  $('passwordFor').value = user.name;
+  $('currentRow').hidden = !user.hasPassword;
+  $('current').required = user.hasPassword;
+  $('passwordForm').reset();
+  $('passwordError').textContent = '';
+  $('account').showModal();
+}
+
+onSubmit($('passwordForm'), $('passwordError'), async () => {
+  await api('account', { method: 'PUT', body: { current: $('current').value, password: $('fresh').value } });
+  user.hasPassword = true;
+  $('account').close();
+  toast('Password saved.');
+});
+
+$('signOut').onclick = async () => {
+  try {
+    await Promise.all(saving.values());
+    await api('account', { method: 'DELETE', body: {} });
+  } catch (error) { toast(error.message); return; }
+  forget('at');
+  $('account').close();
+  setUser(null);
+  await show(iso(new Date()));
+  askToSignIn();
+};
+
+/* ---------- Managing readers ---------- */
+
+const dayOf = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+let made = null; // The link just made: { id, url }. It is only ever shown once.
+
+async function drawReaders() {
+  const { readers } = await api('readers');
+  $('readerList').replaceChildren(...readers.map(readerNode));
+}
+
+/** Runs an admin action, then redraws the list. */
+async function manage(method, body) {
+  $('readersError').textContent = '';
+  try {
+    const result = await api('readers', { method, body });
+    made = result.link ? { id: result.link.slice(0, result.link.lastIndexOf('.')), url: `${location.origin}/daily-bible#in=${encodeURIComponent(result.link)}` } : null;
+    await drawReaders();
+    return true;
+  } catch (error) { $('readersError').textContent = error.message; return false; }
+}
+
+/** A button that asks once more before it acts. */
+function carefully(label, sure, run) {
+  let timer;
+  const button = el('button', { type: 'button', textContent: label, onclick: () => {
+    if (button.classList.contains('sure')) { clearTimeout(timer); run(); return; }
+    button.classList.add('sure');
+    button.textContent = sure;
+    timer = setTimeout(() => { button.classList.remove('sure'); button.textContent = label; }, 5000);
+  } });
+  return button;
+}
+
+function readerNode(r) {
+  const self = r.name === user.name;
+  const facts = [r.seen ? `Last opened ${dayOf(r.seen)}` : 'Has not opened it yet', r.hasPassword ? 'has a password' : '', r.linkUntil ? `login link works until ${dayOf(r.linkUntil)}` : ''].filter(Boolean).join(', ');
+  const item = el('li', {}, el('b', { textContent: `${r.name}${self ? ' (you)' : ''}` }), el('p', { className: 'fine', textContent: `${facts}.` }));
+  if (made?.id === r.id) {
+    const field = el('input', { readOnly: true, value: made.url, ariaLabel: `Login link for ${r.name}`, onfocus: () => field.select() });
+    const copy = el('button', { type: 'button', className: 'main', textContent: 'Copy', onclick: async () => {
+      try { await navigator.clipboard.writeText(field.value); copy.textContent = 'Copied'; } catch { field.focus(); }
+    } });
+    const send = navigator.share ? [el('button', { type: 'button', textContent: 'Send', onclick: () => navigator.share({ title: 'Daily Bible', text: self ? undefined : `${r.name}, here is your link to Daily Bible.`, url: made.url }).catch(() => {}) })] : [];
+    item.append(el('div', { className: 'join' }, field, copy, ...send),
+      el('p', { className: 'fine', textContent: `Opening it signs a device in as ${self ? 'you' : r.name}, so send it only to ${self ? 'yourself' : 'them'}. It works for 7 days, on any number of devices.` }));
+  }
+  const buttons = el('div', { className: 'acts' }, el('button', { type: 'button', textContent: r.linkUntil ? 'New login link' : 'Login link', title: r.linkUntil ? 'The old link stops working' : '', onclick: () => manage('PUT', { name: r.id, action: 'link' }) }));
+  if (!self) {
+    buttons.append(carefully('Lock out', 'Sign out and cancel password?', () => manage('PUT', { name: r.id, action: 'lock' })),
+      carefully('Remove', 'Delete them and their progress?', () => manage('DELETE', { name: r.id })));
+  }
+  item.append(buttons);
+  return item;
+}
+
+$('openReaders').onclick = async () => {
+  made = null;
+  $('account').close();
+  $('readersError').textContent = '';
+  $('readerList').replaceChildren(el('li', { className: 'status', textContent: 'Loading…' }));
+  $('readers').showModal();
+  try { await drawReaders(); } catch (error) { $('readerList').replaceChildren(); $('readersError').textContent = error.message; }
+};
+onSubmit($('addForm'), $('readersError'), async () => { if (await manage('POST', { name: $('addName').value })) $('addName').value = ''; });
+
+/* ---------- Opening the page ---------- */
+
+/** A login link ends in #in=…, which browsers never send to a server. It leaves the address bar right away. */
+async function byLink() {
+  const link = /^#in=(.+)$/.exec(location.hash)?.[1];
+  const setup = location.hash === '#setup';
+  if (!link && !setup) return false;
+  history.replaceState(null, '', location.pathname);
+  if (setup) { if (!day) await show(openedOn); askToSignIn('', true); return true; }
+  try {
+    await welcome((await api('account', { method: 'POST', body: { way: 'link', link: decodeURIComponent(link) } })).user);
+  } catch (error) {
+    if (!day) await show(openedOn);
+    if (user) toast(error.message); else askToSignIn(error.message);
+  }
+  return true;
+}
+addEventListener('hashchange', byLink);
+if (!(await byLink())) {
+  await show(openedOn);
+  if (day && !user && !pref('guest')) askToSignIn();
+}

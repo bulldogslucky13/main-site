@@ -2,7 +2,7 @@
 
 A personal daily reader at `/daily-bible`: the MacArthur Daily Bible's schedule, the ESV text, and MacArthur's notes from Grace to You.
 
-**This repo is public.** Never commit saved notes, or progress. The notes are © Thomas Nelson and the app is for personal use.
+**This repo is public.** Never commit saved notes, progress, accounts or login links. The notes are © Thomas Nelson and the app is for personal use.
 
 ## Where things are
 
@@ -13,7 +13,7 @@ A personal daily reader at `/daily-bible`: the MacArthur Daily Bible's schedule,
 
 ## Run it
 
-Put an ESV key in `.env.local` (see `.env.example`), run `npm run dev`, and open http://localhost:3000/daily-bible. With the Upstash values set, local runs share the live site's progress.
+Put an ESV key in `.env.local` (see `.env.example`), run `npm run dev`, and open http://localhost:3000/daily-bible. With the Upstash values set, local runs share the live site's accounts and progress.
 
 ## MacArthur's notes
 
@@ -31,13 +31,21 @@ The app gets MacArthur's in-line notes and daily question from [Grace to You's f
 - Long readings go one chapter at a time. Tap the folded page corner, swipe, or use the tabs.
 - Scrolling past the ribbon at the end of a reading marks it read. Tap the ribbon to do it yourself, or **Undo** to take it back. A quick flick past does not count.
 
+## Accounts
+
+- Signed out, the page works in full and keeps progress on that device only. Signing in adds it to the account.
+- **First admin:** set `DAILY_BIBLE_SETUP_CODE`, open `/daily-bible#setup`, and enter the code. That account takes over the progress from before there were accounts. The same page later resets a forgotten admin password.
+- **Everyone else:** the admin adds them under the initial at the top right, then Manage readers, and sends the login link. A link works for 7 days on any number of devices. A new one replaces it, but does not sign anyone out.
+- **Lock out** signs a reader out everywhere and cancels their password and link. **Remove** also deletes their progress.
+- Passwords are stored as scrypt hashes, and sessions and links as hashes of random tokens. Tries are limited to 10 passwords per 15 minutes for each address (online only).
+
 ## Cross references
 
 `public/daily-bible/refs.js` finds the Bible references in MacArthur's notes. Hovering or tapping one opens a card with the ESV verses (`/api/daily-bible/verses`). References longer than about a chapter link to esv.org instead, to stay within the ESV limits.
 
 ## Online
 
-Set these in Vercel: an ESV key, `CRON_SECRET`, and the Upstash values (Vercel's Upstash integration adds them as `KV_REST_API_URL` and `KV_REST_API_TOKEN`). There is no sign-in: anyone with the address can read the page and change the progress. Search engines are told to skip it. On a phone, open the page, then Share > Add to Home Screen.
+Set these in Vercel: an ESV key, `CRON_SECRET`, `DAILY_BIBLE_SETUP_CODE`, and the Upstash values (Vercel's Upstash integration adds them as `KV_REST_API_URL` and `KV_REST_API_TOKEN`). Anyone with the address can read the page, but progress needs an account. Search engines are told to skip it. On a phone, open the page, then Share > Add to Home Screen.
 
 ## ESV terms
 

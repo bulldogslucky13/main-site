@@ -1,4 +1,4 @@
-// Reading progress and saved notes. Upstash Redis when configured, otherwise a JSON file for local runs.
+// Accounts, reading progress and saved notes. Upstash Redis when configured, otherwise a JSON file for local runs.
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 
 const URL_ = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
@@ -36,14 +36,18 @@ async function readAll() {
 
 let queue = Promise.resolve();
 
-/** table: "marks" (field YYYY-MM-DD) or "commentary" (field MM-DD) */
+/**
+ * Tables: "users" (by lowercase name), "sessions" (by token hash), "links" and "seen" (by user), "marks:<user>" (by YYYY-MM-DD) and
+ * "commentary" (by MM-DD). A plain "marks" table is progress from before there were accounts.
+ */
 export async function get(table, field) {
   assertStorage();
   if (hasRedis) {
     const raw = await redis('HGET', PREFIX + table, field);
     return raw ? JSON.parse(raw) : null;
   }
-  return (await readAll())[table]?.[field] ?? null;
+  const rows = (await readAll())[table];
+  return rows && Object.hasOwn(rows, field) ? rows[field] : null;
 }
 
 export async function all(table) {
@@ -60,9 +64,35 @@ export async function all(table) {
 export async function set(table, field, value) {
   assertStorage();
   if (hasRedis) return redis('HSET', PREFIX + table, field, JSON.stringify(value));
+  return change((data) => { (data[table] ??= {})[field] = value; });
+}
+
+export async function remove(table, field) {
+  assertStorage();
+  if (hasRedis) return redis('HDEL', PREFIX + table, field);
+  return change((data) => { delete data[table]?.[field]; });
+}
+
+export async function drop(table) {
+  assertStorage();
+  if (hasRedis) return redis('DEL', PREFIX + table);
+  return change((data) => { delete data[table]; });
+}
+
+/** Counts tries for 15 minutes at a time. Returns false once there are too many. Local runs are not limited. */
+export async function allow(what, limit) {
+  assertStorage();
+  if (!hasRedis) return true;
+  const key = `${PREFIX}tries:${what}`;
+  const tries = await redis('INCR', key);
+  if (tries === 1) await redis('EXPIRE', key, 900);
+  return tries <= limit;
+}
+
+function change(edit) {
   const job = queue.then(async () => {
     const data = await readAll();
-    (data[table] ??= {})[field] = value;
+    edit(data);
     await mkdir(FILE.replace(/[^/]*$/, '') || '.', { recursive: true });
     await writeFile(`${FILE}.tmp`, JSON.stringify(data, null, 1));
     await rename(`${FILE}.tmp`, FILE);

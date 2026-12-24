@@ -1,4 +1,4 @@
-/** Wraps an API route: nothing is cached, and errors come back as a short message. There is no sign-in: anyone with the address can use it. */
+/** Wraps an API route: nothing is cached, and errors come back as a short message. */
 export function route(handler) {
   return async (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store');

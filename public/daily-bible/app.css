@@ -18,7 +18,13 @@ header :focus-visible{outline-color:#fff}
 .bar{display:flex;gap:4px;margin:0 -10px}
 .bar button{border:0;font-weight:400}
 .bar #prev,.bar #next{font-size:30px;line-height:1;width:44px;padding:0 0 4px}
-.bar #openYear{margin-left:auto}.bar #openSize{margin-right:auto}
+.bar button{padding:0 9px}
+.bar #openYear{margin-left:auto}
+.bar #who{align-self:center;min-height:36px;margin:0 10px 0 5px}.bar #who:empty{visibility:hidden}
+.bar .in{padding:0 13px;border-radius:18px;background:#fff;color:var(--cover);font-weight:700;white-space:nowrap}
+.bar .me{position:relative;width:36px;padding:0;border-radius:50%;background:#efb01f;color:#2a1c00;font:400 19px/1 var(--display)}
+.bar .me::after{content:"";position:absolute;inset:-5px}
+@media(max-width:400px){.bar{gap:0}.bar button{padding:0 7px}.bar .in{padding:0 11px}}
 h1{font:400 clamp(40px,12vw,68px)/1 var(--display);margin:20px 0 8px;text-wrap:balance}
 #dayOf{font:17px/1.4 var(--ui);margin:0 0 20px;color:#cdd3f0;min-height:1.4em}
 nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 6px;height:152px;align-items:start;border-top:2px dashed rgb(255 255 255/.38)}
@@ -128,6 +134,26 @@ footer{max-width:712px;margin:auto;padding:20px 16px calc(40px + env(safe-area-i
 dialog{border:0;border-radius:10px;padding:20px;width:min(680px,calc(100vw - 20px));max-height:calc(100dvh - 32px);overflow:auto;background:var(--bg);color:var(--ink);font-size:16px}
 dialog::backdrop{background:rgb(20 8 12/.6)}
 dialog h2{font:400 26px/1.2 var(--display);margin:0}
+#signin{width:min(400px,calc(100vw - 32px));padding:0 24px 22px}
+#signin::backdrop{background:rgb(16 20 48/.42);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px)}
+#signin .bands{height:34px;gap:6px;margin-bottom:22px}
+#signin .bands i{clip-path:polygon(0 0,100% 0,100% 100%,50% calc(100% - 8px),0 100%)}
+#signin h2+p{margin:8px 0 18px}
+#signin button{width:100%}#signin .main{margin:16px 0 10px}
+.fine{margin:6px 0 0;font-size:14.5px;line-height:1.45;color:var(--soft)}
+.quiet{border:0;text-decoration:underline;text-underline-offset:3px;font-weight:400}
+#account{width:min(440px,calc(100vw - 20px))}
+.rows{display:grid;border-top:1px solid var(--line)}
+.rows>*{display:flex;align-items:center;min-height:50px;padding:0;border:0;border-bottom:1px solid var(--line);border-radius:0;font-size:17px;font-weight:600;color:inherit;text-decoration:none}
+dialog h3{font-size:17px;margin:24px 0 0}
+#passwordForm button{margin-top:12px}
+#readers{width:min(560px,calc(100vw - 20px))}
+#readerList{list-style:none;margin:20px 0 0;padding:0}
+#readerList li{border-top:1px solid var(--line);padding:16px 0}
+#readerList b{font-size:18px}#readerList .fine{margin-top:2px}
+.join{display:flex;gap:8px;margin-top:4px}.join input{flex:1}#readerList .join{margin-top:12px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.sure{background:var(--mark);border-color:var(--mark);color:var(--bg)}
 .head{display:flex;align-items:center;gap:8px;margin-bottom:12px}.head .close{margin-left:auto}
 #months{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:20px 26px}
 #months h3{font-size:17px;margin:0 0 4px}
