@@ -90,6 +90,12 @@ test('progress is separate, and a device adds its own when signing in', async ()
   assert.equal(await code('day', { method: 'PUT', query, body: {}, cookie: ben.cookie }), 400);
 });
 
+test('a username can have dots, and its login link still works', async () => {
+  const dotted = await addAndEnter('mary.o’neil');
+  assert.equal(dotted.body.user.name, 'mary.o’neil');
+  assert.equal(await code('readers', { method: 'POST', body: { name: '.hidden' }, cookie: me.cookie }), 400);
+});
+
 test('only the admin manages readers, and not their own account', async () => {
   const eve = await addAndEnter('Eve');
   for (const method of ['GET', 'POST', 'PUT', 'DELETE']) assert.equal(await code('readers', { method, body: { name: 'Cam', action: 'link' }, cookie: eve.cookie }), 403);
