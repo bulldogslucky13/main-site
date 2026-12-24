@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daily Bible</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Four readings a day. The whole Bible in a year.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Daily Bible">
+<meta property="og:title" content="Daily Bible">
+<meta property="og:description" content="Four readings a day. The whole Bible in a year.">
+<meta property="og:image" content="https://www.cameronbristol.xyz/daily-bible/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Daily Bible, under four ribbons: Old Testament, Psalms, Proverbs and New Testament">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#1f2858">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Daily Bible">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/daily-bible/icon.png">
+<link rel="icon" href="/daily-bible/icon.png">
+<link rel="manifest" href="/daily-bible/app.webmanifest">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&family=Young+Serif&display=swap">
+<link rel="stylesheet" href="/daily-bible/app.css">
+</head>
+<body class="loading">
+<header id="top" inert>
+  <div class="bar">
+    <button id="prev" aria-label="Previous day">‹</button>
+    <button id="today">Today</button>
+    <button id="next" aria-label="Next day">›</button>
+    <button id="openYear">Calendar</button>
+    <button id="openSize" aria-label="Text size">Aa</button>
+    <button id="who"></button>
+  </div>
+  <h1 id="date"></h1>
+  <p id="dayOf"></p>
+  <nav id="refs" aria-label="Today's readings"></nav>
+</header>
+<!-- Covers the screen when the app opens. Between days, it sits below the header. -->
+<div id="wait" class="cover">
+  <svg class="book" viewBox="0 0 512 512" aria-hidden="true">
+    <path class="p" fill="#fff" d="M82 140L240 175V390L82 355Z"/><path class="p" fill="#fff" d="M272 175L430 140V355L272 390Z"/>
+    <path class="leaf" d="M272 175L430 140V355L272 390Z"/>
+    <path class="b b0" fill="#cf3341" d="M104 144.9L150 155.1V305.1L127.0 280.0L104 294.9Z"/><path class="b b1" fill="#2470c4" d="M172 159.9L218 170.1V320.1L195.0 295.0L172 309.9Z"/><path class="b b2" fill="#efb01f" d="M294 170.1L340 159.9V309.9L317.0 295.0L294 320.1Z"/><path class="b b3" fill="#17794a" d="M362 155.1L408 144.9V294.9L385.0 280.0L362 305.1Z"/>
+  </svg>
+  <b>Daily Bible</b>
+  <p id="waitText" role="status">Opening your readings</p>
+</div>
+<main id="main"></main>
+<footer>
+  <p>Scripture quotations are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved. <a href="https://www.esv.org">www.esv.org</a></p>
+  <p>MacArthur’s notes are from The MacArthur Daily Bible, © 2003 Thomas Nelson, by way of <a href="https://www.gty.org">Grace to You</a>. Private use only.</p>
+</footer>
+
+<dialog id="year" aria-labelledby="yearTitle">
+  <div class="head"><button id="yearBack" aria-label="Previous year">‹</button><h2 id="yearTitle"></h2><button id="yearNext" aria-label="Next year">›</button><button class="close" data-close>Close</button></div>
+  <p class="key"><span><i class="r0"></i>Old Testament</span><span><i class="r1"></i>Psalms</span><span><i class="r2"></i>Proverbs</span><span><i class="r3"></i>New Testament</span></p>
+  <div id="months"></div>
+</dialog>
+
+<dialog id="size" aria-labelledby="sizeTitle">
+  <div class="head"><h2 id="sizeTitle">Reading</h2><button class="close" data-close>Close</button></div>
+  <label for="sizeRange">Text size</label>
+  <input id="sizeRange" type="range" min="15" max="26" step="1">
+  <label class="check"><input id="showNotes" type="checkbox"> Show MacArthur’s notes beside the text</label>
+</dialog>
+
+<dialog id="signin" aria-labelledby="signinTitle">
+  <div class="bands" aria-hidden="true"><i class="r0"></i><i class="r1"></i><i class="r2"></i><i class="r3"></i></div>
+  <form id="signinForm">
+    <h2 id="signinTitle">Daily Bible</h2>
+    <p id="signinWhy"></p>
+    <div id="codeRow" hidden><label for="code">Setup code</label><input id="code" type="password" autocomplete="off"></div>
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="30">
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <p class="error" id="signinError" role="alert"></p>
+    <button class="main" id="signinGo">Sign in</button>
+  </form>
+  <button id="guest" type="button">Keep reading without signing in</button>
+  <p class="fine" id="signinFine">Your progress will stay on this device. Sign in later to add it to your account.</p>
+  <button id="firstTime" type="button" class="quiet" hidden>Set up the first account</button>
+</dialog>
+
+<dialog id="account" aria-labelledby="accountName">
+  <div class="head"><h2 id="accountName"></h2><button class="close" data-close>Close</button></div>
+  <p>Your progress syncs everywhere you sign in.</p>
+  <div class="rows">
+    <button id="openReaders">Manage readers</button>
+    <a href="/api/daily-bible/backup">Download your progress</a>
+    <button id="signOut">Sign out</button>
+  </div>
+  <form id="passwordForm">
+    <h3 id="passwordTitle"></h3>
+    <p class="fine" id="passwordWhy"></p>
+    <input id="passwordFor" name="username" autocomplete="username" hidden>
+    <div id="currentRow"><label for="current">Current password</label><input id="current" type="password" autocomplete="current-password"></div>
+    <label for="fresh">New password</label>
+    <input id="fresh" type="password" autocomplete="new-password" minlength="8" maxlength="200" required>
+    <p class="error" id="passwordError" role="alert"></p>
+    <button>Save password</button>
+  </form>
+</dialog>
+
+<dialog id="readers" aria-labelledby="readersTitle">
+  <div class="head"><h2 id="readersTitle">Readers</h2><button class="close" data-close>Close</button></div>
+  <form id="addForm">
+    <label for="addName">Add someone</label>
+    <div class="join"><input id="addName" autocomplete="off" maxlength="30" placeholder="Their name" required><button class="main">Add</button></div>
+    <p class="fine">You get a login link to send them. They can set their own password later.</p>
+  </form>
+  <p class="error" id="readersError" role="alert"></p>
+  <ul id="readerList"></ul>
+</dialog>
+
+<div id="toast" role="status"></div>
+<div id="said" role="status"></div>
+<script type="module" src="/daily-bible/app.js" onerror="document.getElementById('waitText').textContent='Daily Bible did not load. Check your connection, then refresh.'"></script>
+</body>
+</html>

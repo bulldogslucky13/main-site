@@ -1,0 +1,17 @@
+{
+  "name": "Daily Bible",
+  "short_name": "Daily Bible",
+  "start_url": "/daily-bible",
+  "display": "standalone",
+  "background_color": "#1f2858",
+  "theme_color": "#1f2858",
+  "icons": [
+    {
+      "src": "/daily-bible/icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "id": "/daily-bible",
+  "scope": "/daily-bible"
+}
