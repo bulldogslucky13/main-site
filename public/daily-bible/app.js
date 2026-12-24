@@ -644,6 +644,7 @@ async function drawYear() {
   let data = { done: {} };
   if (!user) for (const [d, mark] of Object.entries(marksHere())) if (d.startsWith(`${shown}-`)) data.done[d.slice(5)] = mark.done;
   const paint = () => {
+    const { scrollTop } = $('year');
     $('months').replaceChildren(...Array.from({ length: 12 }, (_, m) => {
       const first = new Date(shown, m, 1);
       const grid = el('div', { className: 'grid' });
@@ -654,11 +655,13 @@ async function drawYear() {
         const button = el('button', { textContent: n, className: `${done.length >= 4 ? 'full' : ''}${full === date ? ' now' : ''}`, onclick: () => { $('year').close(); show(full); } });
         button.ariaLabel = `${first.toLocaleDateString('en-US', { month: 'long' })} ${n}${done.length >= 4 ? ', read' : done.length ? `, ${done.length} of 4 read` : ''}`;
         if (n === 1) button.style.gridColumnStart = first.getDay() + 1;
-        if (done.length) button.append(el('span', { className: 'bands' }, ...[0, 1, 2, 3].map((i) => el('i', { className: done.includes(i) ? `r${i}` : '' }))));
+        if (done.length >= 4) button.append(el('span', { className: 'tick', textContent: '✓', ariaHidden: 'true' }));
+        else if (done.length) button.append(el('span', { className: 'bands' }, ...[0, 1, 2, 3].map((i) => el('i', { className: done.includes(i) ? `r${i}` : '' }))));
         grid.append(button);
       }
       return el('div', {}, el('h3', { textContent: first.toLocaleDateString('en-US', { month: 'long' }) }), grid);
     }));
+    $('year').scrollTop = scrollTop; // Redrawing must not lose the place.
   };
   paint();
   if (!user) return;
@@ -668,7 +671,15 @@ async function drawYear() {
     if (year === shown) { data = result; paint(); }
   } catch (error) { toast(error.message); }
 }
-$('openYear').onclick = () => { year = fromIso(date).getFullYear(); $('year').showModal(); drawYear(); $('months').querySelector('.now')?.scrollIntoView({ block: 'center' }); };
+$('openYear').onclick = () => {
+  const open = fromIso(date);
+  year = open.getFullYear();
+  $('year').showModal();
+  drawYear();
+  // Starts at the open day's month, just under the bar that stays at the top.
+  const month = $('months').children[open.getMonth()].getBoundingClientRect().top - $('year').querySelector('.head').getBoundingClientRect().bottom;
+  $('year').scrollTop += open.getMonth() ? month - 12 : 0;
+};
 $('yearBack').onclick = () => { year--; drawYear(); };
 $('yearNext').onclick = () => { year++; drawYear(); };
 $('prev').onclick = () => show(shift(date, -1));
