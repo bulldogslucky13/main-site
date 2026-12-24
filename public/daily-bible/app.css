@@ -87,9 +87,11 @@ section h2{font:400 1.5em/1.2 var(--display);margin:40px 0 14px}
 @property --fold{syntax:"<length>";inherits:true;initial-value:104px}
 @keyframes peek{40%{--fold:130px}70%{--fold:98px}}
 .flip{position:fixed;inset:0;z-index:6;overflow:hidden;perspective:max(2200px,240vw);perspective-origin:50% 50%}
-.sheet{position:absolute;inset:0 auto 0 0;overflow:hidden;background:var(--bg);transform-origin:0 50%;box-shadow:0 0 28px light-dark(rgb(10 14 40/.28),rgb(0 0 0/.8));will-change:transform}
-.sheet .page{position:absolute;left:0;right:0}
-.sheet .page *{animation:none!important;transition:none!important}
+.sheet,.rest{position:absolute;overflow:hidden;background:var(--bg);will-change:transform}
+.sheet{transform-origin:0 50%;box-shadow:0 0 28px light-dark(rgb(10 14 40/.28),rgb(0 0 0/.8))}
+.flip .page{position:absolute}
+.here~*,main:has(>.here)~footer{visibility:hidden}
+.flip .page *{animation:none!important;transition:none!important}
 .shade{position:absolute;inset:0;opacity:0;border-right:1px solid light-dark(transparent,#7380b8);background:linear-gradient(90deg,light-dark(rgb(10 14 40/.34),rgb(0 0 0/.4)),light-dark(rgb(10 14 40/.1),rgb(140 155 225/.08)) 45%,light-dark(rgb(10 14 40/.2),rgb(140 155 225/.24)))}
 /* The finish ribbon lies across the page and fills as it is scrolled past. */
 .seal{--f:0;position:relative;display:block;width:100%;min-height:58px;padding:0;border:0;border-radius:0;font-size:17px;text-align:left;background:color-mix(in srgb,var(--r) 20%,var(--bg));clip-path:polygon(0 0,100% 0,calc(100% - 18px) 50%,100% 100%,0 100%)}

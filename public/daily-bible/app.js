@@ -188,7 +188,7 @@ function sealNode(i) {
 
 function turn(i, part, fromBelow) {
   if (part === at[i]) return;
-  // The tabs slide the text. A page turn moves the whole page instead.
+  // The tabs slide the text. A page turn moves the whole sheet instead.
   if (fromBelow) delete $(`text${i}`).dataset.turn;
   else $(`text${i}`).dataset.turn = part > at[i] ? 'on' : 'back';
   at[i] = part;
@@ -198,22 +198,25 @@ function turn(i, part, fromBelow) {
   drawRibbons();
   const loaded = loadText(i);
   // Keep the reader's place for keyboard and screen readers, since the pressed button was redrawn.
-  if (fromBelow) { $(`reading${i}`).scrollIntoView(); $(`title${i}`).focus({ preventScroll: true }); } else $(`tabs${i}`).children[part].focus({ preventScroll: true });
+  if (fromBelow) { if ($(`reading${i}`).getBoundingClientRect().top < 0) $(`reading${i}`).scrollIntoView(); $(`title${i}`).focus({ preventScroll: true }); } else $(`tabs${i}`).children[part].focus({ preventScroll: true });
   return loaded;
 }
 
-/** A sheet of paper showing exactly what is on screen now. */
-function sheetOfNow() {
-  const page = el('div', { className: 'page' }, $('top').cloneNode(true), $('main').cloneNode(true));
-  page.style.top = `${-scrollY}px`;
-  const sheet = el('div', { className: 'sheet', ariaHidden: 'true', inert: true }, page, el('div', { className: 'shade' }));
-  sheet.style.width = `${document.documentElement.clientWidth}px`;
-  return sheet;
+const GAP = 18; // Paper around a reading, inside the space between it and its neighbors.
+
+/** A piece of what is on screen now, cut to a box given in screen pixels. */
+function cutOut(className, { left, top, width, height }) {
+  const page = el('div', { className: 'page' }, $('top').cloneNode(true), $('main').cloneNode(true), document.querySelector('footer').cloneNode(true));
+  Object.assign(page.style, { top: `${-scrollY - top}px`, left: `${-left}px`, width: `${document.documentElement.clientWidth}px` });
+  const piece = el('div', { className, ariaHidden: 'true', inert: true }, page);
+  Object.assign(piece.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+  return piece;
 }
 
 /**
- * Turns the page like paper. The sheet covers the screen first, so the scroll back to the top and the new chapter's
- * loading happen out of sight. It lifts slightly while waiting, then turns once the chapter is ready.
+ * Turns one reading like a sheet of paper. Its neighbors hold still, and once the sheet is over, whatever comes after
+ * it slides to make room for the new chapter. Copies cover the screen meanwhile, so the scroll back to the top of the
+ * reading and the new chapter's loading happen out of sight.
  */
 let turning = false;
 async function turnPage(i, part) {
@@ -223,28 +226,45 @@ async function turnPage(i, part) {
   turning = true;
   const forward = part > at[i];
   const mine = token;
+  const section = $(`reading${i}`);
+  const { top, bottom } = section.getBoundingClientRect();
+  const { left, width } = $('main').getBoundingClientRect();
+  const from = Math.max(0, top - 6); // Just clear of the ribbons.
+  const to = Math.min(innerHeight, bottom + GAP);
+  const sheet = () => { const x = cutOut('sheet', { left, top: from, width, height: to - from }); x.append(el('div', { className: 'shade' })); return x; };
   const book = el('div', { className: 'flip' });
-  const old = sheetOfNow();
-  const play = (node, frames, duration, easing) => node.animate(frames, { duration, easing, fill: 'forwards' }).finished;
+  book.style.perspectiveOrigin = `50% ${(from + to) / 2}px`;
+  const play = (node, frames, duration, easing, delay = 0) => node.animate(frames, { duration, easing, delay, fill: 'both' }).finished;
   const pose = (deg) => ({ transform: `rotateY(${deg}deg)` });
   try {
-    book.append(old);
+    const old = sheet();
+    // Everything after this reading. It runs a screen longer, in case it has to slide up.
+    const rest = to < innerHeight ? cutOut('rest', { left: 0, top: to, width: document.documentElement.clientWidth, height: innerHeight * 2 - to }) : null;
+    book.append(...[forward && rest, old, !forward && rest].filter(Boolean)); // The moving sheet passes over its neighbors, or lands beside them.
     document.body.append(book);
+    if (rest) section.classList.add('here'); // Hides the real neighbors below, so they never show twice.
     const ready = Promise.race([turn(i, part, true), new Promise((r) => setTimeout(r, 1500))]);
+    if (forward) await Promise.all([ready, play(old, [pose(0), pose(-7)], 220, 'ease-out'), play(old.lastChild, [{ opacity: 0 }, { opacity: 0.25 }], 220, 'ease-out')]);
+    else await ready;
+    if (mine !== token) return;
+    // The new chapter can change how far the page scrolls, so settle it where it belongs.
+    scrollBy({ top: section.getBoundingClientRect().top - (top < 0 ? 16 : top), behavior: 'instant' });
+    const moves = [];
+    if (rest) {
+      const by = Math.min(section.getBoundingClientRect().bottom + GAP, innerHeight + 30) - to;
+      moves.push(play(rest, [{ transform: 'none' }, { transform: `translateY(${by}px)` }], 420, 'cubic-bezier(.3,.05,.2,1)', forward ? 380 : 480));
+    }
     if (forward) {
-      await Promise.all([ready, play(old, [pose(0), pose(-7)], 220, 'ease-out'), play(old.lastChild, [{ opacity: 0 }, { opacity: 0.25 }], 220, 'ease-out')]);
-      if (mine !== token) return;
-      await Promise.all([play(old, [pose(-7), pose(-96)], 620, 'cubic-bezier(.45,.05,.55,.95)'), play(old.lastChild, [{ opacity: 0.25 }, { opacity: 1 }], 620, 'ease-in')]);
+      moves.push(play(old, [pose(-7), pose(-96)], 620, 'cubic-bezier(.45,.05,.55,.95)'), play(old.lastChild, [{ opacity: 0.25 }, { opacity: 1 }], 620, 'ease-in'));
     } else {
       // Going back, the earlier page comes over from the left and lands on top.
-      await ready;
-      if (mine !== token) return;
-      const back = sheetOfNow();
-      back.style.transform = 'rotateY(-96deg)';
-      book.append(back);
-      await Promise.all([play(back, [pose(-96), pose(0)], 620, 'cubic-bezier(.3,.05,.4,1)'), play(back.lastChild, [{ opacity: 1 }, { opacity: 0 }], 620, 'ease-out')]);
+      const back = sheet();
+      old.after(back);
+      moves.push(play(back, [pose(-96), pose(0)], 620, 'cubic-bezier(.3,.05,.4,1)'), play(back.lastChild, [{ opacity: 1 }, { opacity: 0 }], 620, 'ease-out'));
     }
+    await Promise.all(moves);
   } finally {
+    section.classList.remove('here');
     book.remove();
     turning = false;
   }
