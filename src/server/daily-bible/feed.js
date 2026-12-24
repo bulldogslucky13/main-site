@@ -51,8 +51,8 @@ export function parseDay(html) {
     } else if (qa) qa.text += `${qa.text ? '\n\n' : ''}${whole}`;
     else {
       const ref = parts[0].bold && REF.exec(parts[0].text);
-      // Later bold phrases in the same note each start a new line.
-      const lines = (list) => list.map((r, i) => (i ? (r.bold ? '\n' : ' ') : '') + r.text).join('');
+      // Later bold phrases in the same note each start a new line, and keep their bold as **phrase**.
+      const lines = (list) => list.map((r, i) => (i ? (r.bold ? '\n' : ' ') : '') + (r.bold ? `**${r.text}**` : r.text)).join('');
       if (ref) notes.push({ ref: `${ref[1]} ${ref[2]}`, heading: parts[0].text.slice(ref[0].length), text: lines(parts.slice(1)) });
       else if (notes.length) notes.at(-1).text += `\n${lines(parts)}`;
     }

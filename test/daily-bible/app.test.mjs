@@ -46,7 +46,7 @@ const item = (when, body) => `<item><title>x</title><pubDate>${when} 00:00:00 -0
 test('feed notes become in-line notes and a question, without the credits and links', () => {
   assert.deepEqual(parseDay(paragraph), {
     notes: [
-      { ref: 'Micah 2:4', heading: 'made up phrase.', text: 'First & text (v. 3).\nsecond phrase. More.\nA second paragraph.' },
+      { ref: 'Micah 2:4', heading: 'made up phrase.', text: 'First & text (v. 3).\n**second phrase.** More.\nA second paragraph.' },
       { ref: '1 John 3:1, 2', heading: 'another.', text: 'Text.' },
     ],
     qa: { title: 'Is this a question?', text: 'One.\n\nTwo.' },

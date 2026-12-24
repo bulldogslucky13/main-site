@@ -43,7 +43,10 @@ function noteNode(note) {
   const box = el('aside', { className: 'note' });
   const [first, ...rest] = note.text.split(/\n+/);
   box.append(el('p', {}, el('b', { className: 'n', textContent: ref ? `${ref.chapter}:${ref.verse} ` : `${note.ref} ` }), el('b', { textContent: `${note.heading} ` }), first));
-  for (const p of rest) box.append(el('p', { textContent: p }));
+  for (const p of rest) {
+    const [, phrase, text] = /^\*\*(.+?)\*\*\s*(.*)$/.exec(p) || [null, '', p];
+    box.append(phrase ? el('p', {}, el('b', { textContent: `${phrase} ` }), text) : el('p', { textContent: text }));
+  }
   return box;
 }
 
