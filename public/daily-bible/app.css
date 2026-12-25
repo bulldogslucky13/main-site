@@ -1,11 +1,12 @@
-:root{color-scheme:light dark;--size:18px;--bg:light-dark(#fff,#11131c);--ink:light-dark(#191b26,#e8e9f0);--soft:light-dark(#5a5e70,#a0a4b8);--line:light-dark(#c9ccd8,#3a3f54);--cover:#1f2858;--all:light-dark(#1f2858,#4456ad);--mark:light-dark(#a8202c,#ff9298);--tint:light-dark(#f1f2f7,#1b1e2c);--barbg:light-dark(#191b26,#e8e9f0);--barink:light-dark(#fff,#11131c);--display:"Young Serif",Georgia,serif;--ui:"Source Sans 3",system-ui,sans-serif}
+/* --safe is the space under an iPhone's clock and battery, where the installed app also draws. */
+:root{--safe:env(safe-area-inset-top,0px);color-scheme:light dark;--size:18px;--bg:light-dark(#fff,#11131c);--ink:light-dark(#191b26,#e8e9f0);--soft:light-dark(#5a5e70,#a0a4b8);--line:light-dark(#c9ccd8,#3a3f54);--cover:#1f2858;--all:light-dark(#1f2858,#4456ad);--mark:light-dark(#a8202c,#ff9298);--tint:light-dark(#f1f2f7,#1b1e2c);--barbg:light-dark(#191b26,#e8e9f0);--barink:light-dark(#fff,#11131c);--display:"Young Serif",Georgia,serif;--ui:"Source Sans 3",system-ui,sans-serif}
 /* The four ribbons: --r is the ribbon, --on is text on it, --rt is the same color as text on the page. */
 .r0{--r:#cf3341;--on:#fff;--rt:light-dark(#b02430,#ff9298)}
 .r1{--r:#2470c4;--on:#fff;--rt:light-dark(#1d62b0,#85bcff)}
 .r2{--r:#efb01f;--on:#2a1c00;--rt:light-dark(#835700,#f4c556)}
 .r3{--r:#17794a;--on:#fff;--rt:light-dark(#146b42,#66d6a0)}
 *{box-sizing:border-box;min-width:0}
-html{scroll-padding-top:16px;-webkit-text-size-adjust:100%}
+html{scroll-padding-top:calc(16px + var(--safe));-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 var(--size)/1.62 Literata,Georgia,serif;overflow-x:clip}
 button,input,textarea,nav,label,legend,dialog,footer,.note,.qa,.status,#toast{font-family:"Source Sans 3",system-ui,sans-serif}
 button{font-size:16px;font-weight:600;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit;cursor:pointer}
@@ -13,7 +14,8 @@ button:disabled{opacity:.5}
 :focus-visible{outline:3px solid var(--mark);outline-offset:2px}
 .main{background:var(--cover);border-color:light-dark(var(--cover),#5a68b0);color:#fff}
 a{color:var(--mark)}
-header{--drop:74px;background:linear-gradient(var(--cover) calc(100% - var(--drop)),transparent 0);color:#fff;padding:calc(10px + env(safe-area-inset-top)) max(16px,calc(50vw - 340px)) 0}
+body::before{content:"";position:fixed;inset:0 0 auto;z-index:4;height:var(--safe);background:var(--cover)}
+header{--drop:74px;background:linear-gradient(var(--cover) calc(100% - var(--drop)),transparent 0);color:#fff;padding:calc(10px + var(--safe)) max(16px,calc(50vw - 340px)) 0}
 header :focus-visible{outline-color:#fff}
 .bar{display:flex;gap:4px;margin:0 -10px}
 .bar button{border:0;font-weight:400}
@@ -156,9 +158,9 @@ textarea{resize:vertical}
 input[type=range]{width:100%;accent-color:var(--mark);min-height:44px}
 .check{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:400}.check input{width:22px;height:22px;accent-color:var(--mark)}
 footer{max-width:712px;margin:auto;padding:20px 16px calc(40px + env(safe-area-inset-bottom));font-size:14px;color:var(--soft);line-height:1.5}
-dialog{border:0;border-radius:10px;padding:20px;width:min(680px,calc(100vw - 20px));max-height:calc(100dvh - 32px);overflow:auto;background:var(--bg);color:var(--ink);font-size:16px}
+dialog{inset-block:var(--safe) env(safe-area-inset-bottom,0px);border:0;border-radius:10px;padding:20px;width:min(680px,calc(100vw - 20px));max-height:calc(100dvh - 32px - var(--safe) - env(safe-area-inset-bottom,0px));overflow:auto;background:var(--bg);color:var(--ink);font-size:16px}
 dialog::backdrop{background:rgb(20 8 12/.6)}
-dialog h2{font:400 26px/1.2 var(--display);margin:0}
+dialog h2{font:400 26px/1.2 var(--display);margin:0;outline:0}
 #signin{width:min(400px,calc(100vw - 32px));padding:0 24px 22px}
 #signin::backdrop{background:rgb(16 20 48/.42);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px)}
 #signin .bands{height:34px;gap:6px;margin-bottom:22px}

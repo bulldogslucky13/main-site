@@ -57,13 +57,13 @@
 </footer>
 
 <dialog id="year" aria-labelledby="yearTitle">
-  <div class="head"><button id="yearBack" aria-label="Previous year">‹</button><h2 id="yearTitle"></h2><button id="yearNext" aria-label="Next year">›</button><button class="close" data-close>Close</button></div>
+  <div class="head"><button id="yearBack" aria-label="Previous year">‹</button><h2 id="yearTitle" tabindex="-1" autofocus></h2><button id="yearNext" aria-label="Next year">›</button><button class="close" data-close>Close</button></div>
   <p class="key"><span><i class="r0"></i>Old Testament</span><span><i class="r1"></i>Psalms</span><span><i class="r2"></i>Proverbs</span><span><i class="r3"></i>New Testament</span><span><i class="all"></i>All four read</span></p>
   <div id="months"></div>
 </dialog>
 
 <dialog id="size" aria-labelledby="sizeTitle">
-  <div class="head"><h2 id="sizeTitle">Reading</h2><button class="close" data-close>Close</button></div>
+  <div class="head"><h2 id="sizeTitle" tabindex="-1" autofocus>Reading</h2><button class="close" data-close>Close</button></div>
   <label for="sizeRange">Text size</label>
   <input id="sizeRange" type="range" min="15" max="26" step="1">
   <label class="check"><input id="showNotes" type="checkbox"> Show MacArthur’s notes beside the text</label>
@@ -95,7 +95,7 @@
     <div class="ping"><img src="/daily-bible/icon.png" alt="" width="44" height="44"><div><b id="pingTitle"></b><span id="pingText"></span></div></div>
   </div>
   <div class="ask">
-    <h2 id="nudgeTitle"></h2>
+    <h2 id="nudgeTitle" tabindex="-1" autofocus></h2>
     <p id="nudgeWhy"></p>
     <ol id="steps" hidden></ol>
     <p class="error" id="nudgeError" role="alert"></p>
@@ -105,7 +105,7 @@
 </dialog>
 
 <dialog id="account" aria-labelledby="accountName">
-  <div class="head"><h2 id="accountName"></h2><button class="close" data-close>Close</button></div>
+  <div class="head"><h2 id="accountName" tabindex="-1" autofocus></h2><button class="close" data-close>Close</button></div>
   <p>Your progress syncs everywhere you sign in.</p>
   <div class="rows">
     <label class="switch" id="remindRow"><span>Afternoon reminder<small id="remindWhy"></small></span><input id="remind" type="checkbox" role="switch"></label>
@@ -127,7 +127,7 @@
 </dialog>
 
 <dialog id="readers" aria-labelledby="readersTitle">
-  <div class="head"><h2 id="readersTitle">Readers</h2><button class="close" data-close>Close</button></div>
+  <div class="head"><h2 id="readersTitle" tabindex="-1" autofocus>Readers</h2><button class="close" data-close>Close</button></div>
   <form id="addForm">
     <label for="addName">Add someone</label>
     <div class="join"><input id="addName" autocomplete="off" maxlength="30" placeholder="Their name" required><button class="main">Add</button></div>

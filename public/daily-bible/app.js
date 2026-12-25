@@ -571,7 +571,8 @@ function placeCard() {
   const spot = link.getClientRects()[0];
   if (!spot) return closeCard();
   const last = [...link.getClientRects()].at(-1);
-  const [above, below] = [spot.top - 20, innerHeight - last.bottom - 20];
+  const safe = parseFloat(getComputedStyle(document.body, '::before').height) || 0;
+  const [above, below] = [spot.top - safe - 20, innerHeight - last.bottom - 20];
   const under = below >= Math.min(box.scrollHeight, 340) || below >= above;
   box.style.maxHeight = `${Math.max(140, Math.min(340, under ? below : above))}px`;
   box.style.left = `${scrollX + Math.max(12, Math.min(spot.left + spot.width / 2 - box.offsetWidth / 2, document.documentElement.clientWidth - box.offsetWidth - 12))}px`;
