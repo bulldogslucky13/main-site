@@ -41,6 +41,14 @@ The app gets MacArthur's in-line notes and daily question from [Grace to You's f
 - **Lock out** signs a reader out everywhere and cancels their password and link. **Remove** also deletes their progress.
 - Passwords are stored as scrypt hashes, and sessions and links as hashes of random tokens. Tries are limited to 10 passwords per 15 minutes for each address (online only).
 
+## Reminders
+
+- Readers with an account can turn on one reminder on each device, up to 10 devices. The app offers it once after signing up or in, and it stays in the account panel.
+- `/api/daily-bible/remind` sends it at about 3 PM Central, only to readers who have not finished the day. Vercel calls it at 20:00 and 21:00 UTC because of daylight saving time, and it does nothing before 3 PM or for anyone already reminded that day. On Vercel's free plan it can arrive any time within the hour.
+- A device's reminders belong to its sign-in. Signing out, a lock out, a password reset or removal stops them.
+- iPhones and iPads allow notifications only after the app is added to the Home Screen, so the app shows how.
+- The keys that sign the notifications are made on first use and kept in storage (`push-keys`). Nothing needs setting up. If they are lost, each device signs up again the next time it opens the app.
+
 ## Sharing
 
 `/daily-bible` and login links (`/daily-bible/invite#in=…`) each have their own preview title and image, `share.png` and `invite.png`. The invite page only forwards to the app. The token stays after the `#`, so it never reaches a server or a preview service. Previews use the images on the live site, so they show only once those are deployed.
@@ -51,7 +59,7 @@ The app gets MacArthur's in-line notes and daily question from [Grace to You's f
 
 ## Online
 
-Set these in Vercel: an ESV key, `CRON_SECRET`, `DAILY_BIBLE_SETUP_CODE`, and the Upstash values (Vercel's Upstash integration adds them as `KV_REST_API_URL` and `KV_REST_API_TOKEN`). Anyone with the address can read the page, but progress needs an account. Search engines are told to skip it. On a phone, open the page, then Share > Add to Home Screen.
+Set these in Vercel: an ESV key, `CRON_SECRET`, `DAILY_BIBLE_SETUP_CODE`, and the Upstash values (Vercel's Upstash integration adds them as `KV_REST_API_URL` and `KV_REST_API_TOKEN`). Anyone with the address can read the page, but progress needs an account. Search engines are told to skip it.
 
 ## ESV terms
 

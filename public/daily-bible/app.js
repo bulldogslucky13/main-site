@@ -783,7 +783,7 @@ async function welcome(next, isNew) {
   }
   await show(date || openedOn);
   toast(note);
-  if (user.reset) openAccount();
+  if (user?.reset) openAccount(); else if (!syncReminders()) offerReminders();
 }
 
 /** Runs a form's work with its button off, and puts any problem next to it. */
@@ -807,6 +807,7 @@ onSubmit($('signinForm'), $('signinError'), async () => {
 function openAccount() {
   $('accountName').textContent = user.name;
   $('openReaders').hidden = !user.admin;
+  drawReminders();
   $('passwordTitle').textContent = user.hasPassword ? 'Change your password' : user.reset ? 'Choose a new password' : 'Set a password';
   $('passwordWhy').textContent = user.hasPassword ? 'This signs you out on your other devices.' : `Then you can sign in on any device as “${user.name}”, without a link.`;
   $('passwordFor').value = user.name;
@@ -835,6 +836,148 @@ $('signOut').onclick = async () => {
   await show(iso(new Date()));
   askToSignIn();
 };
+
+/* ---------- Reminders, and adding the app to a phone ---------- */
+
+const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const onPhone = iPhone || /Android/.test(navigator.userAgent);
+const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const mustInstall = iPhone && !installed && !canPush; // iPhones allow notifications only from the Home Screen.
+const BLOCKED = 'Notifications are blocked for Daily Bible. Allow them in your settings, then try again.';
+
+let install = null; // Android's own way to add the app, when the browser offers it.
+addEventListener('beforeinstallprompt', (event) => { event.preventDefault(); install = event; });
+
+/** 3 PM Central, on the reader's clock. */
+function remindTime() {
+  const at = new Date();
+  at.setUTCHours(20, 0, 0, 0);
+  if (Number(at.toLocaleString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', hourCycle: 'h23' })) !== 15) at.setUTCHours(21);
+  return at.toLocaleTimeString('en-US', { hour: 'numeric', ...(at.getMinutes() && { minute: '2-digit' }) });
+}
+
+let ready = null; // Fetched before it is needed, so that a tap leads straight to the phone's question.
+function prepare() {
+  ready ??= (async () => {
+    const [worker, { key }] = await Promise.all([navigator.serviceWorker.register('/daily-bible/sw.js'), api('reminders')]);
+    const starting = worker.installing || worker.waiting;
+    if (!worker.active && starting) await new Promise((done) => { starting.onstatechange = () => { if (starting.state === 'activated') done(); }; });
+    return { worker, key };
+  })();
+  ready.catch(() => { ready = null; });
+  return ready;
+}
+
+const remindersOn = () => Boolean(user) && canPush && Notification.permission === 'granted' && pref('remind') === user.name;
+
+async function saveDevice(hello) {
+  const { worker, key } = await prepare();
+  const options = { userVisibleOnly: true, applicationServerKey: key };
+  let device;
+  try { device = await worker.pushManager.subscribe(options); } catch (error) {
+    // Subscribed earlier with another key. Start over.
+    const old = await worker.pushManager.getSubscription();
+    if (!old) throw error;
+    await old.unsubscribe();
+    device = await worker.pushManager.subscribe(options);
+  }
+  await api('reminders', { method: 'POST', body: { device, hello } });
+}
+
+async function turnOn() {
+  const answer = await Notification.requestPermission(); // First, while the tap still counts.
+  if (answer === 'denied') throw new Error(BLOCKED);
+  if (answer !== 'granted') throw new Error('Choose Allow when your device asks.');
+  const name = user.name;
+  try { await saveDevice(true); } catch (error) {
+    console.error(error);
+    throw new Error(error.status ? error.message : 'Reminders could not be turned on. Try again.', { cause: error });
+  }
+  pref('remind', name);
+}
+
+async function turnOff() {
+  const { worker } = await prepare();
+  const device = await worker.pushManager.getSubscription();
+  if (device) {
+    await api('reminders', { method: 'DELETE', body: { device } });
+    await device.unsubscribe();
+  }
+  forget('remind');
+}
+
+/** Keeps this device's address current, since browsers change it now and then. Returns whether reminders are on. */
+function syncReminders() {
+  if (!remindersOn()) return false;
+  saveDevice(false).catch(() => {});
+  return true;
+}
+
+const STEPS = {
+  iPhone: ['Tap Share in your browser. If you don’t see it, tap ••• first.', 'Choose Add to Home Screen, then Add.', 'Open Daily Bible from your Home Screen and sign in.'],
+  Android: ['Open your browser’s ⋮ menu.', 'Choose Add to Home screen, or Install app.', 'Open Daily Bible from its new icon.'],
+};
+
+/** Invites the reader to turn on reminders, or shows how to add the app. An iPhone needs that before it can remind. */
+function openNudge(guide) {
+  const left = day.readings.filter((_, i) => !day.mark.done.includes(i));
+  const refs = left.length ? left : day.readings;
+  $('pingTitle').textContent = refs.length === 1 ? 'One reading to go today' : refs.length === 4 ? 'Today’s readings are waiting' : `${['Two', 'Three'][refs.length - 2]} readings to go today`;
+  $('pingText').textContent = refs.join(' · ');
+  $('nudgeTitle').textContent = guide === 'install' ? 'Keep it one tap away' : 'Never miss a day';
+  const promise = `If you haven’t finished by ${remindTime()}, we’ll send one gentle nudge. Finish early and you won’t hear a thing.`;
+  $('nudgeWhy').textContent = guide === 'install' ? 'Add Daily Bible to your Home Screen, and it opens like any other app.' : mustInstall ? `${promise} On an iPhone or iPad, add the app to your Home Screen first.` : promise;
+  const steps = guide === 'install' || guide === 'steps';
+  const list = [...STEPS[iPhone ? 'iPhone' : 'Android']];
+  if (iPhone && !installed && !canPush) list.push('Say yes when it offers reminders.');
+  $('steps').replaceChildren(...list.map((text, i) => el('li', { className: `r${i}`, textContent: text })));
+  if (iPhone && !user.hasPassword) $('steps').prepend(el('li', { className: 'first' }, 'You’ll sign in again there, so ', el('button', { type: 'button', textContent: 'set a password', onclick: () => { $('nudge').close(); openAccount(); $('fresh').focus(); } }), ' first.'));
+  $('steps').hidden = !steps;
+  $('nudge').classList.toggle('guide', steps);
+  $('nudgeError').textContent = '';
+  const oneTap = steps && install;
+  $('nudgeYes').hidden = steps && !oneTap;
+  $('nudgeYes').textContent = oneTap ? 'Add it now' : 'Yes, remind me';
+  $('nudgeNo').textContent = steps ? 'Done' : 'Not now';
+  $('nudgeYes').onclick = async () => {
+    if (oneTap) { install.prompt(); install = null; $('nudge').close(); return; }
+    if (mustInstall) { openNudge('steps'); return; }
+    $('nudgeYes').disabled = true;
+    $('nudgeError').textContent = '';
+    try { await turnOn(); $('nudge').close(); toast('Reminders are on for this device.'); } catch (error) { $('nudgeError').textContent = error.message; } finally { $('nudgeYes').disabled = false; }
+  };
+  if (!$('nudge').open) $('nudge').showModal();
+}
+
+/** Asks once for each reader on each device. */
+function offerReminders() {
+  if (!user || !day || pref('offered') === user.name || document.querySelector('dialog[open]')) return;
+  if (!mustInstall && (!canPush || Notification.permission === 'denied')) return;
+  pref('offered', user.name);
+  if (canPush) prepare().catch(() => {});
+  openNudge();
+}
+
+function drawReminders() {
+  $('remindRow').hidden = !canPush && !mustInstall;
+  $('remind').checked = remindersOn();
+  $('remindWhy').textContent = `On this device, around ${remindTime()}, if you haven’t finished`;
+  $('openInstall').hidden = !onPhone || installed;
+  if (canPush) prepare().catch(() => {});
+}
+$('remind').onchange = async () => {
+  const on = $('remind').checked;
+  if (mustInstall) { $('remind').checked = false; $('account').close(); openNudge('steps'); return; }
+  $('remind').disabled = true;
+  try {
+    await (on ? turnOn() : turnOff());
+    $('remindWhy').textContent = on ? 'On. A first notification is on its way.' : 'Off for this device.';
+  } catch (error) { $('remindWhy').textContent = error.message; }
+  $('remind').checked = remindersOn();
+  $('remind').disabled = false;
+};
+$('openInstall').onclick = () => { $('account').close(); openNudge('install'); };
 
 /* ---------- Managing readers ---------- */
 
@@ -922,5 +1065,6 @@ async function byLink() {
 addEventListener('hashchange', byLink);
 if (!(await byLink())) {
   await show(openedOn);
+  if (day && user && !syncReminders()) offerReminders();
   if (day && !user && !pref('guest')) askToSignIn('', pref('known') ? 'password' : 'signup');
 }
