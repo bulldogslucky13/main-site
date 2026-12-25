@@ -167,6 +167,33 @@ dialog h2{font:400 26px/1.2 var(--display);margin:0}
 #signin button{width:100%}#signin .main{margin:16px 0 10px}
 .fine{margin:6px 0 0;font-size:14.5px;line-height:1.45;color:var(--soft)}
 .quiet{border:0;text-decoration:underline;text-underline-offset:3px;font-weight:400}
+/* The invitation to turn on reminders: a night sky, the four ribbons, and the notification itself dropping in. */
+#nudge{width:min(420px,calc(100vw - 32px));padding:0}
+#nudge::backdrop{background:rgb(16 20 48/.5);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px)}
+.sky{position:relative;height:250px;overflow:hidden;background:radial-gradient(120% 90% at 50% 112%,#f0a63a 0,#b4527a 32%,#46408f 62%,#1f2858 100%)}
+.sky .bands{gap:10px;padding:0 24px}
+.sky .bands i{height:var(--h);clip-path:polygon(0 0,100% 0,100% 100%,50% calc(100% - 13px),0 100%);transform-origin:50% 0;animation:unroll .7s cubic-bezier(.3,1.4,.5,1) both}
+.sky .r0{--h:122px}.sky .r1{--h:112px;animation-delay:.08s!important}.sky .r2{--h:134px;animation-delay:.16s!important}.sky .r3{--h:98px;animation-delay:.24s!important}
+@keyframes unroll{from{transform:scaleY(0)}}
+.ping{position:absolute;inset:auto 18px 26px;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;background:rgb(255 255 255/.94);color:#191b26;font-size:15px;line-height:1.3;box-shadow:0 10px 30px rgb(10 14 40/.4);animation:ping .7s .7s cubic-bezier(.3,1.5,.5,1) both}
+.ping img{flex:none;border-radius:10px}.ping div{flex:1}.ping b,.ping span{display:block}
+.ping span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#4a4e60}
+@keyframes ping{from{opacity:0;transform:translateY(-70px) scale(.9)}}
+.guide .sky{height:120px}.guide .ping{display:none}.guide .sky .bands i{height:calc(var(--h)*.6)}
+.ask{padding:22px 24px 14px}
+.ask h2{font-size:32px}.ask h2+p{margin:8px 0 18px;font-size:17px;line-height:1.5}
+.ask>button{width:100%}.ask .main{min-height:52px;font-size:18px}
+#steps{list-style:none;counter-reset:step;margin:0 0 14px;padding:0;font-size:17px;line-height:1.4}
+#steps li{position:relative;min-height:46px;padding:4px 0 14px 46px}
+#steps li:not(.first){counter-increment:step}
+#steps li:not(.first)::before{content:counter(step);position:absolute;left:0;top:0;width:30px;height:38px;padding-top:4px;background:var(--r);color:var(--on);font-weight:700;text-align:center;clip-path:polygon(0 0,100% 0,100% 100%,50% calc(100% - 7px),0 100%)}
+#steps .first{padding-left:0}#steps button{min-height:0;padding:0;border:0;font-size:inherit;color:var(--mark);text-decoration:underline;text-underline-offset:3px}
+.rows .switch{justify-content:space-between;gap:16px;margin:0;padding:10px 0;cursor:pointer}
+.switch small{display:block;font-size:14.5px;font-weight:400;line-height:1.4;color:var(--soft)}
+.switch input{appearance:none;flex:none;position:relative;width:52px;height:32px;margin:0;border-radius:16px;background:light-dark(#8b8fa3,#565c75);cursor:pointer;transition:background .2s}
+.switch input::before{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .2s}
+.switch input:checked{background:#17794a}.switch input:checked::before{transform:translateX(20px)}
+.switch input:disabled{opacity:.5}
 #account{width:min(440px,calc(100vw - 20px))}
 .rows{display:grid;border-top:1px solid var(--line)}
 .rows>*{display:flex;align-items:center;min-height:50px;padding:0;border:0;border-bottom:1px solid var(--line);border-radius:0;font-size:17px;font-weight:600;color:inherit;text-decoration:none}

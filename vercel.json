@@ -1,3 +1,7 @@
 {
-	"crons": [{ "path": "/api/daily-bible/collect", "schedule": "0 14 * * *" }]
+	"crons": [
+		{ "path": "/api/daily-bible/collect", "schedule": "0 14 * * *" },
+		{ "path": "/api/daily-bible/remind", "schedule": "0 20 * * *" },
+		{ "path": "/api/daily-bible/remind", "schedule": "0 21 * * *" }
+	]
 }

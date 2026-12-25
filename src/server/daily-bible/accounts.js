@@ -39,6 +39,8 @@ export const shown = (user) => (user ? { name: user.name, admin: Boolean(user.ad
 const attributes = () => `Path=/api/daily-bible; HttpOnly; SameSite=Strict${process.env.NODE_ENV === 'development' ? '' : '; Secure'}`;
 const tokenIn = (req) => new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]{43})(?:;|$)`).exec(req.headers.cookie || '')?.[1];
 
+export const sessionOf = (req) => sha(tokenIn(req));
+
 export async function userOf(req) {
   const token = tokenIn(req);
   const session = token && (await get('sessions', sha(token)));
@@ -67,7 +69,7 @@ export async function signOut(req, res) {
 
 /* ---------- Signing in ---------- */
 
-async function limit(req, what, tries) {
+export async function limit(req, what, tries) {
   const ip = String(req.headers['x-forwarded-for'] || 'local').split(',')[0].trim();
   if (!(await allow(`${what}:${ip}`, tries))) throw fail(429, 'Too many tries. Wait 15 minutes.');
 }
@@ -151,7 +153,7 @@ export async function changePassword(req, user, { current, password }) {
   checkPassword(password);
   const { id, ...kept } = user;
   await set('users', id, { ...kept, reset: undefined, password: await hashPassword(password) });
-  const here = sha(tokenIn(req));
+  const here = sessionOf(req);
   await endSessions((s, key) => s.user === id && key !== here);
 }
 
@@ -184,5 +186,6 @@ export async function removeUser(id) {
   await lockOut(id);
   await remove('users', id);
   await remove('seen', id);
+  await remove('reminded', id);
   await drop(`marks:${id}`);
 }
