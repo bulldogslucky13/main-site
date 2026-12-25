@@ -79,6 +79,13 @@ test('one reminder after 3 PM Central, on every device, only for the unfinished'
   assert.deepEqual(await reached('2027-07-01T21:05:00Z'), []);
 });
 
+test('a reader named like a built-in property does not stop the job', async () => {
+  const odd = await join_('constructor');
+  assert.equal((await call('reminders', 'POST', { device: phone('odd') }, odd)).code, 200);
+  assert.deepEqual(await reached('2027-01-03T21:00:00Z'), ['ann-laptop', 'ann-phone', 'ben-phone', 'odd']);
+  await A.removeUser('constructor');
+});
+
 test('signing out, turning off, and a device that is gone all stop reminders', async () => {
   gone.add('https://web.push.apple.com/ann-laptop');
   await reached('2027-01-04T21:00:00Z');

@@ -86,13 +86,13 @@ export async function remind(now = new Date()) {
   const { date, key, hour } = central(now);
   if (hour < HOUR || !schedule[key]) return { sent: 0, readers: 0 };
   const [devices, sessions, reminded] = await Promise.all(['push', 'sessions', 'reminded'].map(all));
-  const readers = {};
+  const readers = new Map(); // Not a plain object, since a reader may be named "constructor".
   for (const [id, device] of Object.entries(devices)) {
     const session = sessions[device.session];
-    if (session?.user === device.user && session.expires > now.getTime()) (readers[device.user] ??= []).push([id, device]);
+    if (session?.user === device.user && session.expires > now.getTime()) readers.set(device.user, [...(readers.get(device.user) || []), [id, device]]);
     else await remove('push', id); // Signed out since.
   }
-  const results = await Promise.all(Object.entries(readers).map(async ([user, list]) => {
+  const results = await Promise.all([...readers].map(async ([user, list]) => {
     if (reminded[user] === date) return [];
     const message = messageFor(schedule[key], (await get(`marks:${user}`, date))?.done || []);
     if (!message) return [];
