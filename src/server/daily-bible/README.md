@@ -35,7 +35,9 @@ The app gets MacArthur's in-line notes and daily question from [Grace to You's f
 
 - Signed out, the page works in full and keeps progress on that device only. Signing in adds it to the account.
 - **First admin:** set `DAILY_BIBLE_SETUP_CODE`, open `/daily-bible#setup`, and enter the code. That account takes over the progress from before there were accounts. The same page later resets a forgotten admin password.
-- **Everyone else:** the admin adds them under the initial at the top right, then Manage readers, and sends the login link. A link works for 7 days on any number of devices. A new one replaces it, but does not sign anyone out.
+- **Everyone else** makes their own account with a username and password, no email. New accounts are limited to 10 per 15 minutes for each address (online only).
+- **Invites:** the admin can also add people under the initial at the top right, then Manage readers, and sends the login link. A link works for 7 days on any number of devices. A new one replaces it, but does not sign anyone out.
+- **Reset password** signs a reader out everywhere and makes a login link that asks them for a new password. There is no reset by email.
 - **Lock out** signs a reader out everywhere and cancels their password and link. **Remove** also deletes their progress.
 - Passwords are stored as scrypt hashes, and sessions and links as hashes of random tokens. Tries are limited to 10 passwords per 15 minutes for each address (online only).
 

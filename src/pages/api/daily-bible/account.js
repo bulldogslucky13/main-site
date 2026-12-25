@@ -1,8 +1,8 @@
-// Your own account. GET: who is signed in. POST: sign in. PUT: change password. DELETE: sign out.
-import { changePassword, needsAdmin, setUp, shown, signIn, signInByLink, signOut, userOf } from '~/server/daily-bible/accounts.js';
+// Your own account. GET: who is signed in. POST: sign in or sign up. PUT: change password. DELETE: sign out.
+import { changePassword, needsAdmin, setUp, shown, signIn, signInByLink, signOut, signUp, userOf } from '~/server/daily-bible/accounts.js';
 import { fail, route } from '~/server/daily-bible/route.js';
 
-const WAYS = { password: signIn, link: signInByLink, setup: setUp };
+const WAYS = { password: signIn, signup: signUp, link: signInByLink, setup: setUp };
 
 export default route(async (req, res) => {
   const body = req.body && typeof req.body === 'object' ? req.body : {};

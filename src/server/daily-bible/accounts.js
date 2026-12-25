@@ -2,7 +2,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { fail } from './route.js';
-import { all, allow, drop, get, remove, set } from './store.js';
+import { add, all, allow, drop, get, remove, set } from './store.js';
 
 const DAY = 864e5;
 const SESSION_DAYS = 365;
@@ -32,7 +32,7 @@ function checkPassword(password) {
 }
 
 /** What the page may know about the person signed in. */
-export const shown = (user) => (user ? { name: user.name, admin: Boolean(user.admin), hasPassword: Boolean(user.password) } : null);
+export const shown = (user) => (user ? { name: user.name, admin: Boolean(user.admin), hasPassword: Boolean(user.password), ...(user.reset && { reset: true }) } : null);
 
 /* ---------- Sessions ---------- */
 
@@ -78,6 +78,13 @@ export async function signIn(req, res, { username, password }) {
   const user = id && (await get('users', id));
   if (!(await passwordFits(password, user?.password))) throw fail(401, 'That username and password do not match.');
   return startSession(res, id);
+}
+
+/** Anyone can make their own account. There is no email, so the admin resets forgotten passwords. */
+export async function signUp(req, res, { username, password }) {
+  await limit(req, 'signup', 10);
+  checkPassword(password);
+  return startSession(res, await addUser(username, { password: await hashPassword(password) }));
 }
 
 /** A login link holds "<user>.<token>". It works on any number of devices until it expires or a newer one replaces it. */
@@ -134,8 +141,7 @@ export async function addUser(username, more = {}) {
   const name = String(username || '').normalize('NFC').trim().replace(/\s+/g, ' ');
   if (!/^[\p{L}\p{N}][\p{L}\p{N} ._'’-]{0,29}$/u.test(name)) throw fail(400, 'Start the username with a letter or number. After that, spaces, dots, dashes and apostrophes are fine, up to 30 characters.');
   const id = idOf(name);
-  if (await get('users', id)) throw fail(409, `There is already a reader named ${name}.`);
-  await set('users', id, { name, created: Date.now(), ...more });
+  if (!(await add('users', id, { name, created: Date.now(), ...more }))) throw fail(409, `The username ${name} is taken.`);
   return id;
 }
 
@@ -144,7 +150,7 @@ export async function changePassword(req, user, { current, password }) {
   if (user.password && !(await passwordFits(current, user.password))) throw fail(401, 'Your current password is not right.');
   checkPassword(password);
   const { id, ...kept } = user;
-  await set('users', id, { ...kept, password: await hashPassword(password) });
+  await set('users', id, { ...kept, reset: undefined, password: await hashPassword(password) });
   const here = sha(tokenIn(req));
   await endSessions((s, key) => s.user === id && key !== here);
 }
@@ -160,12 +166,18 @@ export async function listUsers() {
 }
 
 /** Signs a reader out everywhere and cancels their password and login link. Their progress stays. */
-export async function lockOut(id) {
+export async function lockOut(id, more = {}) {
   const user = await get('users', id);
   if (!user) throw fail(404, 'That reader does not exist.');
-  await set('users', id, { ...user, password: null });
+  await set('users', id, { ...user, password: null, ...more });
   await remove('links', id);
   await endSessions((s) => s.user === id);
+}
+
+/** Locks a reader out, then makes a link that lets them back in to choose a new password. */
+export async function resetPassword(id) {
+  await lockOut(id, { reset: true });
+  return makeLink(id);
 }
 
 export async function removeUser(id) {

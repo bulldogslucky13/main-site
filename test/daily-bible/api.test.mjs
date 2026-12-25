@@ -61,6 +61,26 @@ test('passwords', async () => {
   assert.equal((await enter({ way: 'constructor' })).code, 400);
 });
 
+test('anyone can sign up, but not with a taken name or as an admin', async () => {
+  const join = { way: 'signup', username: 'Joy', password: 'joyful reading' };
+  assert.equal((await enter({ ...join, password: 'short' })).code, 400);
+  const both = await Promise.all([enter(join), enter({ ...join, username: 'JOY', admin: true })]);
+  assert.deepEqual(both.map((r) => r.code).sort(), [200, 409]);
+  const joy = both.find((r) => r.code === 200);
+  assert.equal(joy.body.user.admin, false);
+  assert.equal(await code('readers', { cookie: joy.cookie }), 403);
+  assert.equal((await enter({ ...join, username: 'cam' })).code, 409);
+  assert.equal((await enter({ way: 'password', username: 'joy', password: 'joyful reading' })).code, 200);
+
+  const { link } = (await call('readers', { method: 'PUT', body: { name: 'joy', action: 'reset' }, cookie: me.cookie })).body;
+  assert.equal((await call('account', { cookie: joy.cookie })).body.user, null, 'signed out');
+  assert.equal((await enter({ way: 'password', username: 'joy', password: 'joyful reading' })).code, 401);
+  const back = await enter({ way: 'link', link });
+  assert.equal(back.body.user.reset, true);
+  assert.equal(await code('account', { method: 'PUT', body: { password: 'a new password' }, cookie: back.cookie }), 200);
+  assert.deepEqual((await enter({ way: 'password', username: 'joy', password: 'a new password' })).body.user, { name: joy.body.user.name, admin: false, hasPassword: true });
+});
+
 test('a login link signs in, expires, and is replaced by a newer one', async (t) => {
   const { link } = (await call('readers', { method: 'POST', body: { name: 'Anna B' }, cookie: me.cookie })).body;
   const anna = await enter({ way: 'link', link });

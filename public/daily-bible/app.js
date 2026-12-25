@@ -736,29 +736,44 @@ function setUser(next) {
 }
 $('who').onclick = () => (user ? openAccount() : askToSignIn());
 
-function askToSignIn(why, setup) {
-  $('signinTitle').textContent = setup ? 'Set up Daily Bible' : 'Daily Bible';
-  $('signinWhy').textContent = why || (setup ? 'Make the admin account, or reset its password. The code is DAILY_BIBLE_SETUP_CODE in Vercel.' : 'Sign in to sync your progress on every device.');
+// The dialog has three uses. Each sends its name to the server as the way in.
+const WAYS = {
+  password: { title: 'Welcome back', why: 'Sign in to sync your progress on every device.', go: 'Sign in', hint: 'Forgot your password? Ask Cameron to reset it.', swap: 'New here? Create an account' },
+  signup: { title: 'Daily Bible', why: 'Create an account to keep your progress on every device.', go: 'Create account', hint: 'At least 8 characters.', swap: 'Already have an account? Sign in' },
+  setup: { title: 'Set up Daily Bible', why: 'Make the admin account, or reset its password. The code is DAILY_BIBLE_SETUP_CODE in Vercel.', go: 'Create account', hint: 'At least 8 characters.', swap: 'Sign in instead' },
+};
+let way = 'password';
+
+function askToSignIn(why, next = 'password') {
+  way = next;
+  const setup = way === 'setup';
+  $('signinTitle').textContent = WAYS[way].title;
+  $('signinWhy').textContent = why || WAYS[way].why;
   $('codeRow').hidden = !setup;
-  $('code').required = Boolean(setup);
-  $('password').autocomplete = setup ? 'new-password' : 'current-password';
-  $('signinGo').textContent = setup ? 'Create account' : 'Sign in';
+  $('code').required = setup;
+  $('password').autocomplete = way === 'password' ? 'current-password' : 'new-password';
+  $('password').minLength = way === 'password' ? 0 : 8;
+  $('signinHint').textContent = WAYS[way].hint;
+  $('swap').textContent = WAYS[way].swap;
+  $('signinGo').textContent = WAYS[way].go;
   $('signinError').textContent = '';
   $('firstTime').hidden = true;
   if (!$('signin').open) $('signin').showModal();
-  if (!setup) api('account').then((a) => { $('firstTime').hidden = !a.needsAdmin || !$('codeRow').hidden; }, () => {});
+  if (!setup) api('account').then((a) => { $('firstTime').hidden = !a.needsAdmin || way === 'setup'; }, () => {});
 }
-$('firstTime').onclick = () => askToSignIn('', true);
+$('swap').onclick = () => { askToSignIn('', way === 'password' ? 'signup' : 'password'); $('username').focus(); };
+$('firstTime').onclick = () => askToSignIn('', 'setup');
 $('guest').onclick = () => { pref('guest', 'yes'); $('signin').close(); };
 $('signin').oncancel = () => pref('guest', 'yes');
 
 /** After signing in, by any route. */
-async function welcome(next) {
+async function welcome(next, isNew) {
   setUser(next);
   forget('guest');
+  pref('known', 'yes'); // From now on, this device is asked to sign in, not to sign up.
   if ($('signin').open) $('signin').close();
   const marks = marksHere();
-  let note = `Signed in as ${user.name}.`;
+  let note = isNew ? `Welcome, ${user.name}. Your account is ready.` : `Signed in as ${user.name}.`;
   if (Object.keys(marks).length) {
     try {
       await api('merge', { method: 'POST', body: { marks } });
@@ -768,6 +783,7 @@ async function welcome(next) {
   }
   await show(date || openedOn);
   toast(note);
+  if (user.reset) openAccount();
 }
 
 /** Runs a form's work with its button off, and puts any problem next to it. */
@@ -782,16 +798,16 @@ function onSubmit(form, errorBox, run) {
 }
 
 onSubmit($('signinForm'), $('signinError'), async () => {
-  const way = $('codeRow').hidden ? 'password' : 'setup';
+  const isNew = way === 'signup';
   const result = await api('account', { method: 'POST', body: { way, code: $('code').value, username: $('username').value, password: $('password').value } });
   $('signinForm').reset();
-  await welcome(result.user);
+  await welcome(result.user, isNew);
 });
 
 function openAccount() {
   $('accountName').textContent = user.name;
   $('openReaders').hidden = !user.admin;
-  $('passwordTitle').textContent = user.hasPassword ? 'Change your password' : 'Set a password';
+  $('passwordTitle').textContent = user.hasPassword ? 'Change your password' : user.reset ? 'Choose a new password' : 'Set a password';
   $('passwordWhy').textContent = user.hasPassword ? 'This signs you out on your other devices.' : `Then you can sign in on any device as “${user.name}”, without a link.`;
   $('passwordFor').value = user.name;
   $('currentRow').hidden = !user.hasPassword;
@@ -803,7 +819,7 @@ function openAccount() {
 
 onSubmit($('passwordForm'), $('passwordError'), async () => {
   await api('account', { method: 'PUT', body: { current: $('current').value, password: $('fresh').value } });
-  user.hasPassword = true;
+  Object.assign(user, { hasPassword: true, reset: false });
   $('account').close();
   toast('Password saved.');
 });
@@ -855,7 +871,7 @@ function carefully(label, sure, run) {
 
 function readerNode(r) {
   const self = r.name === user.name;
-  const facts = [r.seen ? `Last opened ${dayOf(r.seen)}` : 'Has not opened it yet', r.hasPassword ? 'has a password' : '', r.linkUntil ? `login link works until ${dayOf(r.linkUntil)}` : ''].filter(Boolean).join(', ');
+  const facts = [r.seen ? `Last opened ${dayOf(r.seen)}` : 'Has not opened it yet', r.hasPassword ? 'has a password' : r.reset ? 'waiting to choose a new password' : '', r.linkUntil ? `login link works until ${dayOf(r.linkUntil)}` : ''].filter(Boolean).join(', ');
   const item = el('li', {}, el('b', { textContent: `${r.name}${self ? ' (you)' : ''}` }), el('p', { className: 'fine', textContent: `${facts}.` }));
   if (made?.id === r.id) {
     const field = el('input', { readOnly: true, value: made.url, ariaLabel: `Login link for ${r.name}`, onfocus: () => field.select() });
@@ -864,10 +880,11 @@ function readerNode(r) {
     } });
     const send = navigator.share ? [el('button', { type: 'button', textContent: 'Send', onclick: () => navigator.share({ title: 'Daily Bible', text: self ? undefined : `${r.name}, here is your link to Daily Bible.`, url: made.url }).catch(() => {}) })] : [];
     item.append(el('div', { className: 'join' }, field, copy, ...send),
-      el('p', { className: 'fine', textContent: `Opening it signs a device in as ${self ? 'you' : r.name}, so send it only to ${self ? 'yourself' : 'them'}. It works for 7 days, on any number of devices.` }));
+      el('p', { className: 'fine', textContent: `Opening it signs a device in as ${self ? 'you' : r.name}${r.reset ? ' and asks for a new password' : ''}, so send it only to ${self ? 'yourself' : 'them'}. It works for 7 days, on any number of devices.` }));
   }
   const buttons = el('div', { className: 'acts' }, el('button', { type: 'button', textContent: r.linkUntil ? 'New login link' : 'Login link', title: r.linkUntil ? 'The old link stops working' : '', onclick: () => manage('PUT', { name: r.id, action: 'link' }) }));
   if (!self) {
+    if (r.hasPassword) buttons.append(carefully('Reset password', 'Sign out and make a reset link?', () => manage('PUT', { name: r.id, action: 'reset' })));
     buttons.append(carefully('Lock out', 'Sign out and cancel password?', () => manage('PUT', { name: r.id, action: 'lock' })),
       carefully('Remove', 'Delete them and their progress?', () => manage('DELETE', { name: r.id })));
   }
@@ -893,7 +910,7 @@ async function byLink() {
   const setup = location.hash === '#setup';
   if (!link && !setup) return false;
   history.replaceState(null, '', location.pathname);
-  if (setup) { if (!day) await show(openedOn); askToSignIn('', true); return true; }
+  if (setup) { if (!day) await show(openedOn); askToSignIn('', 'setup'); return true; }
   try {
     await welcome((await api('account', { method: 'POST', body: { way: 'link', link: decodeURIComponent(link) } })).user);
   } catch (error) {
@@ -905,5 +922,5 @@ async function byLink() {
 addEventListener('hashchange', byLink);
 if (!(await byLink())) {
   await show(openedOn);
-  if (day && !user && !pref('guest')) askToSignIn();
+  if (day && !user && !pref('guest')) askToSignIn('', pref('known') ? 'password' : 'signup');
 }
