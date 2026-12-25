@@ -67,6 +67,18 @@ export async function set(table, field, value) {
   return change((data) => { (data[table] ??= {})[field] = value; });
 }
 
+/** Like set, but only if nothing is there yet. Returns whether it was added. */
+export async function add(table, field, value) {
+  assertStorage();
+  if (hasRedis) return (await redis('HSETNX', PREFIX + table, field, JSON.stringify(value))) === 1;
+  let added = false;
+  await change((data) => {
+    added = !Object.hasOwn((data[table] ??= {}), field);
+    if (added) data[table][field] = value;
+  });
+  return added;
+}
+
 export async function remove(table, field) {
   assertStorage();
   if (hasRedis) return redis('HDEL', PREFIX + table, field);

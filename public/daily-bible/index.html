@@ -79,11 +79,13 @@
     <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="30">
     <label for="password">Password</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <p class="fine" id="signinHint"></p>
     <p class="error" id="signinError" role="alert"></p>
     <button class="main" id="signinGo">Sign in</button>
   </form>
-  <button id="guest" type="button">Keep reading without signing in</button>
-  <p class="fine" id="signinFine">Your progress will stay on this device. Sign in later to add it to your account.</p>
+  <button id="swap" type="button" class="quiet"></button>
+  <button id="guest" type="button">Keep reading without an account</button>
+  <p class="fine" id="signinFine">Your progress will stay on this device. You can add it to an account later.</p>
   <button id="firstTime" type="button" class="quiet" hidden>Set up the first account</button>
 </dialog>
 
