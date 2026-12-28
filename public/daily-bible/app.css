@@ -14,7 +14,12 @@ button:disabled{opacity:.5}
 :focus-visible{outline:3px solid var(--mark);outline-offset:2px}
 .main{background:var(--cover);border-color:light-dark(var(--cover),#5a68b0);color:#fff}
 a{color:var(--mark)}
-body::before{content:"";position:fixed;inset:0 0 auto;z-index:4;height:var(--safe);background:var(--cover)}
+/* iPadOS blurs the top of an installed app unless it finds a fixed, full-width element there, over 10px tall, with a solid color.
+   It must be a real element, and the page must not ask for a black-translucent status bar. The strip itself paints nothing.
+   Its ::before is the navy under the clock, for apps added while the page still asked for that. */
+#strip{position:fixed;inset:0 0 auto;z-index:4;height:var(--safe);background:var(--cover);-webkit-background-clip:text;background-clip:text;pointer-events:none}
+#strip::before{content:"";display:block;height:var(--safe);background:var(--cover)}
+@media(display-mode:standalone){#strip{height:max(12px,var(--safe))}}
 header{--drop:74px;background:linear-gradient(var(--cover) calc(100% - var(--drop)),transparent 0);color:#fff;padding:calc(10px + var(--safe)) max(16px,calc(50vw - 340px)) 0}
 header :focus-visible{outline-color:#fff}
 .bar{display:flex;gap:4px;margin:0 -10px}
